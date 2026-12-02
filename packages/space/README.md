@@ -5,7 +5,7 @@ app mounts its 3D scene: it reads the device, picks a quality tier, renders
 with WebGL2, steps down a tier when frames run slow, and shows your HTML
 poster whenever 3D shouldn't or can't run.
 
-**Status:** `0.1.0-alpha.0`, not yet published. The API will change.
+**Status:** alpha (`0.1.0-alpha.0` on npm). The API will change.
 
 ## Usage
 

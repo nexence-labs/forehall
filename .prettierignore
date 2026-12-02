@@ -3,3 +3,5 @@ coverage/
 tmp/
 pnpm-lock.yaml
 LICENSE
+vendor/
+.phpunit.cache/

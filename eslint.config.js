@@ -39,7 +39,7 @@ export default [
         },
     },
     {
-        ignores: ['**/node_modules', '**/dist', 'coverage', 'tmp'],
+        ignores: ['**/node_modules', '**/dist', '**/vendor', 'coverage', 'tmp'],
     },
     prettier, // Turn off all rules that might conflict with Prettier
 ];

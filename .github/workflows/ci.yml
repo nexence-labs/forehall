@@ -15,7 +15,8 @@ name: ci
 # then on every push after that. The `if:` on the `ci` job is that gate; a job
 # skipped by `if:` never starts, so it costs nothing.
 #
-# PHP and Pest steps arrive with packages/laravel and starter/ (S2).
+# PHP checks for packages/laravel run in the same job, after the JS ones. The
+# starter's PHP checks join them with starter/ (S2, PR B).
 on:
   push:
     branches: [main]
@@ -180,12 +181,66 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm size
 
+      # PHP 8.4 on every run that checks a change; the weekly and manual runs
+      # use 8.5 instead, to catch the next PHP early without a second job.
+      # A third-party action, so it's pinned to a full commit SHA.
+      - name: Setup PHP
+        id: php
+        if: ${{ !cancelled() && steps.format.outcome != 'skipped' }}
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '8.5' || '8.4' }}
+          coverage: none
+          tools: composer:v2
+
+      - name: Find the Composer cache
+        id: composer-cache
+        if: ${{ !cancelled() && steps.php.outcome == 'success' }}
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      # A library has no lockfile, so the key follows composer.json and the
+      # PHP version; restore-keys fall back to the newest cache for that PHP.
+      - name: Restore the Composer cache
+        if: ${{ !cancelled() && steps.composer-cache.outcome == 'success' }}
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-php${{ steps.php.outputs.php-version }}-${{ hashFiles('packages/*/composer.json') }}
+          restore-keys: |
+            composer-${{ runner.os }}-php${{ steps.php.outputs.php-version }}-
+
+      - name: Install PHP dependencies (forehall/laravel)
+        id: composer
+        if: ${{ !cancelled() && steps.php.outcome == 'success' }}
+        working-directory: packages/laravel
+        run: composer update --no-interaction --no-progress --prefer-dist
+
+      - name: Pint (forehall/laravel)
+        if: ${{ !cancelled() && steps.composer.outcome == 'success' }}
+        working-directory: packages/laravel
+        run: vendor/bin/pint --test
+
+      - name: Larastan (forehall/laravel)
+        if: ${{ !cancelled() && steps.composer.outcome == 'success' }}
+        working-directory: packages/laravel
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress --error-format=github
+
+      - name: Pest (forehall/laravel)
+        if: ${{ !cancelled() && steps.composer.outcome == 'success' }}
+        working-directory: packages/laravel
+        run: vendor/bin/pest
+
       # Not on PRs or pushes: a new advisory is published whenever it's
       # published, and shouldn't block a change that has nothing to do with
       # it.
       - name: Audit dependencies
         if: ${{ !cancelled() && steps.format.outcome != 'skipped' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
         run: pnpm audit --audit-level high
+
+      - name: Audit PHP dependencies (forehall/laravel)
+        if: ${{ !cancelled() && steps.composer.outcome == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        working-directory: packages/laravel
+        run: composer audit
 
       # Marker for the push to main: this exact tree passed every check. Only
       # written when every earlier step passed (no `always()`). On a PR the
