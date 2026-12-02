@@ -53,13 +53,13 @@ poster, or `?overlay=1` to see the tier, draw calls and triangles.
 
 All in `.env`:
 
-| Setting                       | Default | What it does                                                                        |
-| ----------------------------- | ------- | ----------------------------------------------------------------------------------- |
+| Setting                       | Default | What it does                                                                       |
+| ----------------------------- | ------- | ---------------------------------------------------------------------------------- |
 | `FOREHALL_REGISTRATION`       | `true`  | The sign-up form. Turn it off on a deployed copy you don't want strangers to join. |
-| `FOREHALL_EMAIL_VERIFICATION` | `false` | Asks new users to confirm their email address.                                      |
-| `FOREHALL_TWO_FACTOR`         | `false` | Two-factor sign-in with an authenticator app.                                       |
-| `FOREHALL_PASSKEYS`           | `false` | Passkey sign-in.                                                                    |
-| `SENTRY_LARAVEL_DSN`          | blank   | Error reporting to Sentry; off while blank.                                         |
+| `FOREHALL_EMAIL_VERIFICATION` | `false` | Asks new users to confirm their email address.                                     |
+| `FOREHALL_TWO_FACTOR`         | `false` | Two-factor sign-in with an authenticator app.                                      |
+| `FOREHALL_PASSKEYS`           | `false` | Passkey sign-in.                                                                   |
+| `SENTRY_LARAVEL_DSN`          | blank   | Error reporting to Sentry; off while blank.                                        |
 
 Sign-in attempts are throttled to five a minute per email address and IP. No
 users are seeded: the first account is the one you register.
