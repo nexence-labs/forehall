@@ -92,6 +92,8 @@ function RoomItem({ object }: { object: RoomObject }) {
 
 export default function ShowRoom({ room, objects }: Props) {
     const [query] = useState(readQuery);
+    // The controls hint only makes sense while the 3D canvas runs.
+    const [showingCanvas, setShowingCanvas] = useState(false);
 
     return (
         <>
@@ -103,22 +105,32 @@ export default function ShowRoom({ room, objects }: Props) {
                         poster={<RoomPoster room={room} objects={objects} />}
                         facts={query.facts}
                         devOverlay={query.overlay}
+                        onDecision={(decision) =>
+                            setShowingCanvas(decision.kind === 'canvas')
+                        }
                     >
                         <ambientLight intensity={0.6} />
                         <directionalLight
                             position={[4, 6, 3]}
                             intensity={1.2}
                         />
-                        <gridHelper args={[10, 10, '#9ca3af', '#d1d5db']} />
+                        {/* The floor sits half a unit down, so a unit cube
+                            at the origin rests on it. */}
+                        <gridHelper
+                            args={[10, 10, '#9ca3af', '#d1d5db']}
+                            position={[0, -0.5, 0]}
+                        />
                         {objects.map((object) => (
                             <RoomItem key={object.id} object={object} />
                         ))}
                     </Space>
                 </div>
-                <p className="text-sm text-muted-foreground">
-                    Drag to look around. Click an object to select it; click
-                    empty space or press Escape to clear.
-                </p>
+                {showingCanvas ? (
+                    <p className="text-sm text-muted-foreground">
+                        Drag to look around. Click an object to select it; click
+                        empty space or press Escape to clear.
+                    </p>
+                ) : null}
             </div>
         </>
     );
