@@ -19,6 +19,10 @@ services:
       IGNITION_LOCAL_SITES_PATH: '${PWD}'
     volumes:
       - '.:/var/www/html'
+      # forehall/laravel is installed as a symlink to ../packages/laravel (a
+      # monorepo path repository). Mount it at the same relative place so the
+      # link resolves inside the container.
+      - '../packages/laravel:/var/www/packages/laravel'
     networks:
       - sail
     depends_on:

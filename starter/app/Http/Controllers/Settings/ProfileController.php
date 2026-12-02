@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
+use Laravel\Fortify\Features;
 
 class ProfileController extends Controller
 {
@@ -20,7 +21,10 @@ class ProfileController extends Controller
     public function edit(Request $request): Response
     {
         return Inertia::render('settings/profile', [
-            'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
+            // Only when the FOREHALL_EMAIL_VERIFICATION switch is on: without
+            // it there's no verification route for the resend link.
+            'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail
+                && Features::enabled(Features::emailVerification()),
             'status' => $request->session()->get('status'),
         ]);
     }

@@ -1,7 +1,9 @@
 <?php
 
 use App\Models\User;
+use Forehall\Laravel\DefaultRoom;
 use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
 
@@ -12,6 +14,12 @@ function bootWithEnv(array $env): void
         putenv("{$key}={$value}");
         $_ENV[$key] = $_SERVER[$key] = $value;
     }
+
+    // Laravel's env reader lets .env overwrite variables it loaded itself
+    // earlier. A fresh reader leaves the values set above alone, as a real
+    // environment variable would be.
+    Env::disablePutenv();
+    Env::enablePutenv();
 
     test()->refreshApplication();
     test()->artisan('migrate');
@@ -63,6 +71,40 @@ it('requires verification when email verification is turned on', function () {
 
     expect($user->hasVerifiedEmail())->toBeFalse();
     Notification::assertSentTo($user, VerifyEmail::class);
+});
+
+it('lets unverified users into the room while email verification is off', function () {
+    DefaultRoom::ensure();
+
+    $this->actingAs(User::factory()->unverified()->create())
+        ->get('/rooms/default')
+        ->assertOk();
+});
+
+it('keeps unverified users out of the room when email verification is on', function () {
+    bootWithEnv(['FOREHALL_EMAIL_VERIFICATION' => 'true']);
+    DefaultRoom::ensure();
+
+    $this->actingAs(User::factory()->unverified()->create())
+        ->get('/rooms/default')
+        ->assertRedirect(route('verification.notice'));
+
+    $this->actingAs(User::factory()->create())
+        ->get('/rooms/default')
+        ->assertOk();
+});
+
+it('offers the verification link on the profile page only when the switch is on', function () {
+    $user = User::factory()->unverified()->create();
+
+    $this->actingAs($user)->get(route('profile.edit'))
+        ->assertInertia(fn ($page) => $page->where('mustVerifyEmail', false));
+
+    bootWithEnv(['FOREHALL_EMAIL_VERIFICATION' => 'true']);
+    $user = User::factory()->unverified()->create();
+
+    $this->actingAs($user)->get(route('profile.edit'))
+        ->assertInertia(fn ($page) => $page->where('mustVerifyEmail', true));
 });
 
 it('throttles repeated failed sign-ins', function () {
