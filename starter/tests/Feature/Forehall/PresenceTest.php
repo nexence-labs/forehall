@@ -3,7 +3,6 @@
 use App\Models\User;
 use Forehall\Laravel\DefaultRoom;
 use Forehall\Laravel\Participant;
-use Illuminate\Support\Env;
 use Illuminate\Testing\TestResponse;
 
 const PRESENCE_ENV = [
@@ -20,16 +19,7 @@ const PRESENCE_ENV = [
 /** Boots the app again with Reverb configured, plus these .env values. */
 function bootPresence(array $env = []): void
 {
-    foreach ([...PRESENCE_ENV, ...$env] as $key => $value) {
-        putenv("{$key}={$value}");
-        $_ENV[$key] = $_SERVER[$key] = $value;
-    }
-
-    Env::disablePutenv();
-    Env::enablePutenv();
-
-    test()->refreshApplication();
-    test()->artisan('migrate');
+    bootWithEnv([...PRESENCE_ENV, ...$env]);
     DefaultRoom::ensure();
 }
 
