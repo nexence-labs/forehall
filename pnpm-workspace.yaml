@@ -1,0 +1,5 @@
+# Workspace packages. packages/laravel and starter/ have no package.json yet
+# (S2), so pnpm skips them until they do.
+packages:
+  - 'packages/*'
+  - 'starter'

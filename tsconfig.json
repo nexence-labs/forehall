@@ -1,0 +1,19 @@
+{
+    // Type check for the whole workspace (`pnpm types`). Emits nothing: each
+    // publishable package builds with its own tsconfig.build.json.
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+        "noEmit": true,
+        // scripts/ runs on Node's built-in type stripping, which needs the
+        // .ts extension in relative imports.
+        "allowImportingTsExtensions": true,
+        "erasableSyntaxOnly": true,
+        "types": ["node"]
+    },
+    "include": [
+        "packages/*/src/**/*.ts",
+        "packages/*/src/**/*.tsx",
+        "scripts/**/*.ts",
+        "vitest.config.ts"
+    ]
+}

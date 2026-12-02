@@ -1,0 +1,68 @@
+# Dependabot: dependency updates for the pnpm workspace and the workflows.
+#
+# Dependabot PRs are held org-wide for now, so these PRs don't get the
+# `ready-for-ci` label: CI runs only after someone reviews and labels them.
+#
+# Peer ranges for @forehall/space are pinned on purpose (R3F ^9.8, drei ^10.7,
+# three 0.187.x, react >=19 <19.4). The ignore list below keeps Dependabot
+# inside that stack; moving the stack is done by hand.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Africa/Johannesburg
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - javascript
+    groups:
+      # One PR a week for the routine churn.
+      js-minor-and-patch:
+        applies-to: version-updates
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+      # Security fixes come separately so they are never queued behind a
+      # routine bump.
+      js-security:
+        applies-to: security-updates
+        patterns:
+          - '*'
+    # Majors arrive as their own PRs: a major bump needs reading.
+    ignore:
+      # The agreed 3D stack (see the header). Moving past these is a
+      # deliberate decision, not a weekly bump.
+      - dependency-name: three
+        versions: ['>=0.188.0']
+      - dependency-name: '@types/three'
+        versions: ['>=0.188.0']
+      - dependency-name: '@react-three/fiber'
+        versions: ['>=10.0.0']
+      - dependency-name: '@react-three/drei'
+        versions: ['>=11.0.0']
+      - dependency-name: react
+        versions: ['>=19.4.0']
+      - dependency-name: react-dom
+        versions: ['>=19.4.0']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+      time: '06:00'
+      timezone: Africa/Johannesburg
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+      - ci
+    groups:
+      github-actions:
+        patterns:
+          - '*'

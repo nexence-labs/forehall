@@ -1,0 +1,36 @@
+{
+    "$schema": "https://www.schemastore.org/package.json",
+    "name": "forehall-monorepo",
+    "private": true,
+    "type": "module",
+    "packageManager": "pnpm@10.33.4",
+    "engines": {
+        "node": ">=22.18",
+        "pnpm": ">=10"
+    },
+    "scripts": {
+        "build": "pnpm --recursive --if-present run build",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
+        "lint": "eslint . --max-warnings=0",
+        "lint:fix": "eslint . --fix",
+        "types": "tsc --noEmit",
+        "test": "vitest run --maxWorkers=1",
+        "pack:dry": "pnpm --filter @forehall/space pack --dry-run",
+        "size": "node scripts/check-size.ts"
+    },
+    "devDependencies": {
+        "@eslint/js": "^9.39.5",
+        "@types/node": "^22.20.7",
+        "eslint": "^9.39.5",
+        "eslint-config-prettier": "^10.1.9",
+        "eslint-plugin-react": "^7.37.5",
+        "eslint-plugin-react-hooks": "^7.1.1",
+        "globals": "^17.15.0",
+        "prettier": "^3.10.1",
+        "prettier-plugin-organize-imports": "^4.3.0",
+        "typescript": "^6.0.3",
+        "typescript-eslint": "^8.74.0",
+        "vitest": "^5.1.2"
+    }
+}

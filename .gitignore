@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+tmp/
+*.tgz
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+npm-debug.log*
+pnpm-debug.log*
+/.idea
+/.vscode
+/.zed

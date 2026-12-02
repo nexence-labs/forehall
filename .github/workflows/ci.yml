@@ -1,0 +1,210 @@
+name: ci
+
+# Adapted from nexence-labs/dhashin-com's tests.yml, built to use as few
+# Actions minutes as possible. GitHub bills each job separately, rounded UP to
+# the next whole minute, so:
+# - One job runs every check.
+# - Skipping docs-only changes happens in `paths-ignore`, before any runner
+#   starts, so it costs nothing.
+# - On a push to main, a tiny `already-tested` job looks for the marker a
+#   passing PR run left for this exact tree. If there is one, the checks are
+#   skipped. Otherwise, and when the lockfile changed, they run in full so
+#   main's caches stay warm.
+#
+# On a PR, CI runs only once it has the `ready-for-ci` label (reviews done),
+# then on every push after that. The `if:` on the `ci` job is that gate; a job
+# skipped by `if:` never starts, so it costs nothing.
+#
+# PHP and Pest steps arrive with packages/laravel and starter/ (S2).
+on:
+  push:
+    branches: [main]
+    # Only files nothing in CI reads. Package READMEs are packed, so they stay
+    # in. Anything not listed runs the checks: an unclassified new path should
+    # cost a minute, never skip a check.
+    paths-ignore:
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/**'
+      - '.claude/**'
+      - '.github/dependabot.yml'
+  pull_request:
+    types: [opened, labeled, synchronize, reopened]
+    branches:
+      - main
+    # Same list as the push trigger above.
+    paths-ignore:
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/**'
+      - '.claude/**'
+      - '.github/dependabot.yml'
+  # Weekly full run on main: refreshes the caches PRs warm-start from, which
+  # skipped main runs no longer advance, and audits the lockfile.
+  schedule:
+    - cron: '0 3 * * 1' # Mondays 05:00 SAST
+  workflow_dispatch: # Run everything by hand (Actions → ci → Run workflow).
+
+# A run the gate skips (no label yet, or some other label added) gets a group
+# of its own, so it can't cancel a run that's under way.
+concurrency:
+  group: ${{ github.workflow }}-${{ (github.event_name != 'pull_request' || (github.event.action == 'labeled' && github.event.label.name == 'ready-for-ci') || (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))) && (github.event.pull_request.number || github.ref) || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Push to main only (on a PR it's skipped and costs nothing). Writes
+  # `tested=true` when a passing PR run left a ci-green marker for this exact
+  # tree and the lockfile didn't change. Any failure here leaves `tested`
+  # unset, so the checks run: the safe default.
+  already-tested:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read # Looks up the PR run's ci-green marker.
+    outputs:
+      tested: ${{ steps.marker.outputs.tested }}
+    steps:
+      - name: Look for a ci-green marker for this tree
+        id: marker
+        # A failed lookup must not turn main's run red: `tested` stays unset
+        # and the checks run.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tree=$(gh api "repos/$REPO/git/commits/$SHA" --jq '.tree.sha')
+          if [[ "$BEFORE" =~ ^0+$ ]]; then
+            echo "No previous commit to compare; running the checks."
+            exit 0
+          fi
+          # A lockfile change runs in full, so main's pnpm cache (which every
+          # PR restores from) is rebuilt for the new lockfile.
+          changed=$(gh api "repos/$REPO/compare/$BEFORE...$SHA" --jq '.files[].filename')
+          if grep -qx -e 'pnpm-lock.yaml' <<<"$changed"; then
+            echo "The lockfile changed; running the checks to refresh main's caches."
+            exit 0
+          fi
+          # Only markers from branches in this repo count, not from forks.
+          count=$(gh api "repos/$REPO/actions/artifacts?name=ci-green-$tree" --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)] | length')
+          if [[ "$count" -gt 0 ]]; then
+            echo "A PR run already passed every check on tree $tree; skipping."
+            echo "tested=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No passing PR run for tree $tree; running the checks."
+          fi
+
+  ci:
+    needs: already-tested
+    # `!cancelled()` lets this run when already-tested was skipped (every
+    # event but a push) or failed (then `tested` is empty, so it runs).
+    if: >-
+      !cancelled() &&
+      needs.already-tested.outputs.tested != 'true' &&
+      (github.event_name != 'pull_request' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'ready-for-ci') ||
+      (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'ready-for-ci')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      # Reads the pnpm version from package.json's packageManager field.
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # ESLint and tsc keep result caches between runs, so a re-run only
+      # re-checks the files that changed. Every run saves a fresh copy (the
+      # key has the run id); restore-keys picks the newest.
+      - name: Restore lint caches
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/lint-cache
+          key: lint-cache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            lint-cache-${{ runner.os }}-
+
+      # The checks below run even after an earlier one fails (but not when
+      # setup failed), so one run reports every problem at once.
+      - name: Check formatting
+        id: format
+        run: |
+          mkdir -p "$RUNNER_TEMP/lint-cache"
+          pnpm format:check
+
+      # Content strategy: a checkout gives every file a new mtime.
+      - name: Lint
+        if: ${{ !cancelled() && steps.format.outcome != 'skipped' }}
+        run: pnpm lint --cache --cache-strategy content --cache-location "$RUNNER_TEMP/lint-cache/eslint.cache"
+
+      - name: Type check
+        if: ${{ !cancelled() && steps.format.outcome != 'skipped' }}
+        run: pnpm types --incremental --tsBuildInfoFile "$RUNNER_TEMP/lint-cache/tsc.tsbuildinfo"
+
+      # One worker, same as locally.
+      - name: Unit tests
+        if: ${{ !cancelled() && steps.format.outcome != 'skipped' }}
+        run: pnpm test
+
+      - name: Build packages
+        id: build
+        if: ${{ !cancelled() && steps.format.outcome != 'skipped' }}
+        run: pnpm build
+
+      # Lists what `npm publish` would ship, without publishing anything.
+      - name: Pack (dry run)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm pack:dry
+
+      # Budget gates: ≤1.5 MB assets, ≤32 MB estimated texture memory.
+      - name: Size check
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm size
+
+      # Not on PRs or pushes: a new advisory is published whenever it's
+      # published, and shouldn't block a change that has nothing to do with
+      # it.
+      - name: Audit dependencies
+        if: ${{ !cancelled() && steps.format.outcome != 'skipped' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        run: pnpm audit --audit-level high
+
+      # Marker for the push to main: this exact tree passed every check. Only
+      # written when every earlier step passed (no `always()`). On a PR the
+      # checkout is the PR merged into its base, so after a merge main's tree
+      # matches it unless main moved in between.
+      - name: Record the tested tree
+        if: github.event_name == 'pull_request'
+        id: tree
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "$tree" > ci-green.txt
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+
+      - name: Mark this tree green
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-green-${{ steps.tree.outputs.tree }}
+          path: ci-green.txt
+          retention-days: 14
+          # A re-run of the job reuses this run, where the name already exists.
+          overwrite: true
