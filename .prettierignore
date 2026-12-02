@@ -5,3 +5,14 @@ pnpm-lock.yaml
 LICENSE
 vendor/
 .phpunit.cache/
+# The starter's generated and vendored files.
+starter/vendor/
+starter/storage/
+starter/bootstrap/cache/
+starter/bootstrap/ssr/
+starter/public/build/
+starter/resources/js/actions/
+starter/resources/js/routes/
+starter/resources/js/wayfinder/
+starter/resources/js/components/ui/
+composer.lock

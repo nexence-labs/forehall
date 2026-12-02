@@ -1,0 +1,129 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "forehall/starter",
+    "type": "project",
+    "description": "A Laravel 13, Inertia 3 and React starter that signs you in and puts you in a 3D room, built on Forehall.",
+    "keywords": [
+        "laravel",
+        "inertia",
+        "react",
+        "three",
+        "forehall"
+    ],
+    "license": "MIT",
+    "homepage": "https://github.com/nexence-labs/forehall/tree/main/starter",
+    "repositories": {
+        "forehall-laravel": {
+            "type": "path",
+            "url": "../packages/laravel",
+            "options": {
+                "symlink": true
+            }
+        }
+    },
+    "require": {
+        "php": "^8.4",
+        "forehall/laravel": "@dev",
+        "inertiajs/inertia-laravel": "^3.8",
+        "laravel/fortify": "^1.44",
+        "laravel/framework": "^13.45",
+        "laravel/tinker": "^3.0",
+        "laravel/wayfinder": "^0.1.23",
+        "sentry/sentry-laravel": "^4.31"
+    },
+    "require-dev": {
+        "fakerphp/faker": "^1.24",
+        "larastan/larastan": "^3.15",
+        "laravel/pail": "^1.2.5",
+        "laravel/pao": "^1.0.6",
+        "laravel/pint": "^1.32",
+        "laravel/sail": "^1.71",
+        "mockery/mockery": "^1.6",
+        "nunomaduro/collision": "^8.9.3",
+        "pestphp/pest": "^5.3",
+        "pestphp/pest-plugin-laravel": "^5.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "app/",
+            "Database\\Factories\\": "database/factories/",
+            "Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "setup": [
+            "composer install",
+            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
+            "@php artisan key:generate",
+            "@php artisan migrate --seed --force",
+            "pnpm install",
+            "pnpm run build"
+        ],
+        "dev": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan dev"
+        ],
+        "lint": [
+            "pint"
+        ],
+        "lint:check": [
+            "pint --test"
+        ],
+        "ci:check": [
+            "Composer\\Config::disableProcessTimeout",
+            "pnpm run types",
+            "@test"
+        ],
+        "types:check": [
+            "phpstan analyse"
+        ],
+        "test": [
+            "@php artisan config:clear --ansi",
+            "@lint:check",
+            "@php artisan test"
+        ],
+        "post-autoload-dump": [
+            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+            "@php artisan package:discover --ansi"
+        ],
+        "post-update-cmd": [
+            "@php artisan vendor:publish --tag=laravel-assets --ansi --force"
+        ],
+        "post-root-package-install": [
+            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\""
+        ],
+        "post-create-project-cmd": [
+            "@php artisan key:generate --ansi"
+        ],
+        "pre-package-uninstall": [
+            "Illuminate\\Foundation\\ComposerScripts::prePackageUninstall"
+        ]
+    },
+    "extra": {
+        "laravel": {
+            "dont-discover": []
+        },
+        "forehall": {
+            "monorepo-only": {
+                "repositories.forehall-laravel": "A path repository to ../packages/laravel. Removed when the starter is released.",
+                "require.forehall/laravel": "@dev inside the monorepo. Set to the released version when the starter is released."
+            }
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "preferred-install": "dist",
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "php-http/discovery": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

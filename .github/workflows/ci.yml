@@ -15,8 +15,8 @@ name: ci
 # then on every push after that. The `if:` on the `ci` job is that gate; a job
 # skipped by `if:` never starts, so it costs nothing.
 #
-# PHP checks for packages/laravel run in the same job, after the JS ones. The
-# starter's PHP checks join them with starter/ (S2, PR B).
+# PHP checks for packages/laravel and starter/ run in the same job, after the
+# JS ones. The starter's tests and boot test use a Postgres service.
 on:
   push:
     branches: [main]
@@ -116,6 +116,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
+    # The starter's Pest suite and boot test run against Postgres, as Sail
+    # does. Throwaway credentials for a container that lives for one job.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: forehall
+          POSTGRES_PASSWORD: forehall
+          POSTGRES_DB: testing
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U forehall -d testing"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -198,14 +215,15 @@ jobs:
         if: ${{ !cancelled() && steps.php.outcome == 'success' }}
         run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
 
-      # A library has no lockfile, so the key follows composer.json and the
-      # PHP version; restore-keys fall back to the newest cache for that PHP.
+      # The package has no lockfile and the starter has one, so the key
+      # follows both, plus the PHP version; restore-keys fall back to the
+      # newest cache for that PHP.
       - name: Restore the Composer cache
         if: ${{ !cancelled() && steps.composer-cache.outcome == 'success' }}
         uses: actions/cache@v6
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ runner.os }}-php${{ steps.php.outputs.php-version }}-${{ hashFiles('packages/*/composer.json') }}
+          key: composer-${{ runner.os }}-php${{ steps.php.outputs.php-version }}-${{ hashFiles('packages/*/composer.json', 'starter/composer.lock') }}
           restore-keys: |
             composer-${{ runner.os }}-php${{ steps.php.outputs.php-version }}-
 
@@ -230,6 +248,75 @@ jobs:
         working-directory: packages/laravel
         run: vendor/bin/pest
 
+      # The starter app. It has a lockfile, so this installs exactly that.
+      - name: Install PHP dependencies (starter)
+        id: starter-composer
+        if: ${{ !cancelled() && steps.php.outcome == 'success' }}
+        working-directory: starter
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Pint (starter)
+        if: ${{ !cancelled() && steps.starter-composer.outcome == 'success' }}
+        working-directory: starter
+        run: vendor/bin/pint --test
+
+      - name: Larastan (starter)
+        if: ${{ !cancelled() && steps.starter-composer.outcome == 'success' }}
+        working-directory: starter
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress --error-format=github
+
+      # Wayfinder writes the TypeScript route helpers the starter imports.
+      - name: Generate route helpers (starter)
+        id: wayfinder
+        if: ${{ !cancelled() && steps.starter-composer.outcome == 'success' }}
+        run: pnpm --filter @forehall/starter run wayfinder
+
+      - name: Type check (starter)
+        if: ${{ !cancelled() && steps.wayfinder.outcome == 'success' }}
+        run: pnpm starter:types
+
+      - name: Build (starter)
+        if: ${{ !cancelled() && steps.wayfinder.outcome == 'success' && steps.build.outcome == 'success' }}
+        run: pnpm starter:build
+
+      - name: Pest on Postgres (starter)
+        if: ${{ !cancelled() && steps.starter-composer.outcome == 'success' }}
+        working-directory: starter
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: testing
+          DB_USERNAME: forehall
+          DB_PASSWORD: forehall
+        run: vendor/bin/pest
+
+      # Boots the app the way the README does (migrate and seed a fresh
+      # database), then checks the room route answers: a guest is sent to
+      # the login page.
+      - name: Boot test (starter)
+        if: ${{ !cancelled() && steps.starter-composer.outcome == 'success' }}
+        working-directory: starter
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: boot
+          DB_USERNAME: forehall
+          DB_PASSWORD: forehall
+          PGPASSWORD: forehall
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U forehall -d testing -c 'CREATE DATABASE boot'
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          php artisan migrate --seed --force --no-interaction
+          php artisan serve --port=8123 > /tmp/serve.log 2>&1 &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8123/up > /dev/null && break; sleep 0.5; done
+          status=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://127.0.0.1:8123/rooms/default)
+          echo "GET /rooms/default -> $status"
+          [ "$status" = "302 http://127.0.0.1:8123/login" ] || { cat /tmp/serve.log; exit 1; }
+
       # Not on PRs or pushes: a new advisory is published whenever it's
       # published, and shouldn't block a change that has nothing to do with
       # it.
@@ -240,6 +327,11 @@ jobs:
       - name: Audit PHP dependencies (forehall/laravel)
         if: ${{ !cancelled() && steps.composer.outcome == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
         working-directory: packages/laravel
+        run: composer audit
+
+      - name: Audit PHP dependencies (starter)
+        if: ${{ !cancelled() && steps.starter-composer.outcome == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        working-directory: starter
         run: composer audit
 
       # Marker for the push to main: this exact tree passed every check. Only

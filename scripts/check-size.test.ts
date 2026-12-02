@@ -275,6 +275,34 @@ describe('measure and overBudget', () => {
         expect(overBudget(report)[0]).toMatch(/^Textures need about/);
     });
 
+    it("counts the starter's room assets", () => {
+        const report = measure(
+            workspace({
+                'packages/space/dist/index.js': 'export {};',
+                'starter/public/rooms/default/floor.png': png(512, 512),
+                'starter/public/build/app.js': 'x'.repeat(2_000_000),
+            }),
+        );
+        expect(report.files).toBe(2);
+        expect(report.textures.map((t) => t.path)).toEqual([
+            join('starter', 'public', 'rooms', 'default', 'floor.png'),
+        ]);
+        expect(overBudget(report)).toEqual([]);
+    });
+
+    it('fails when a room asset is over budget', () => {
+        const report = measure(
+            workspace({
+                'packages/space/dist/index.js': 'export {};',
+                'starter/public/rooms/default/model.glb': 'x'.repeat(
+                    BUDGETS.assetBytes + 1,
+                ),
+            }),
+        );
+        expect(overBudget(report)).toHaveLength(1);
+        expect(overBudget(report)[0]).toMatch(/^Assets are/);
+    });
+
     it('fails closed on images it cannot measure', () => {
         const report = measure(
             workspace({

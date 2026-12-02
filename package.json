@@ -9,7 +9,7 @@
         "pnpm": ">=10"
     },
     "scripts": {
-        "build": "pnpm --recursive --if-present run build",
+        "build": "pnpm --filter './packages/*' --if-present run build",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "lint": "eslint . --max-warnings=0",
@@ -17,7 +17,9 @@
         "types": "tsc --noEmit",
         "test": "vitest run --maxWorkers=1",
         "pack:dry": "pnpm --filter @forehall/space pack --dry-run",
-        "size": "node scripts/check-size.ts"
+        "size": "node scripts/check-size.ts",
+        "starter:build": "pnpm --filter @forehall/starter run build",
+        "starter:types": "pnpm --filter @forehall/starter run types"
     },
     "devDependencies": {
         "@eslint/js": "^9.39.5",

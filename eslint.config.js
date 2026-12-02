@@ -39,7 +39,22 @@ export default [
         },
     },
     {
-        ignores: ['**/node_modules', '**/dist', '**/vendor', 'coverage', 'tmp'],
+        ignores: [
+            '**/node_modules',
+            '**/dist',
+            '**/vendor',
+            'coverage',
+            'tmp',
+            // The starter's generated files (Wayfinder, Vite, SSR) and the
+            // shadcn components it copies in.
+            'starter/bootstrap/ssr',
+            'starter/public',
+            'starter/storage',
+            'starter/resources/js/actions',
+            'starter/resources/js/routes',
+            'starter/resources/js/wayfinder',
+            'starter/resources/js/components/ui',
+        ],
     },
     prettier, // Turn off all rules that might conflict with Prettier
 ];
