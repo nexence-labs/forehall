@@ -54,9 +54,12 @@ updates:
       - dependency-name: react-dom
         versions: ['>=19.4.0']
 
-  # forehall/laravel. The starter's Composer entry arrives with starter/.
+  # forehall/laravel and the starter app. The starter's npm dependencies are
+  # in the pnpm workspace above.
   - package-ecosystem: composer
-    directory: /packages/laravel
+    directories:
+      - /packages/laravel
+      - /starter
     schedule:
       interval: weekly
       day: monday

@@ -12,3 +12,4 @@ pnpm-debug.log*
 /.idea
 /.vscode
 /.zed
+!.env.example

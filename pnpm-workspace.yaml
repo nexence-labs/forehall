@@ -1,5 +1,10 @@
-# Workspace packages. packages/laravel and starter/ have no package.json yet
-# (S2), so pnpm skips them until they do.
+# Workspace packages. packages/laravel is Composer-only (no package.json), so
+# pnpm skips it.
 packages:
   - 'packages/*'
   - 'starter'
+
+# The starter's types augment @inertiajs/core, so it must be resolvable from
+# the starter (as in Laravel's React starter kit).
+publicHoistPattern:
+  - '@inertiajs/core'

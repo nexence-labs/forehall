@@ -2,7 +2,9 @@
 //
 // Budget gates from the Forehall v0.1 plan:
 // - Assets: everything an app downloads from Forehall packages (built code,
-//   bundled assets, example assets) totals at most 1.5 MB on disk.
+//   bundled assets, example assets) plus the starter's room assets totals at
+//   most 1.5 MB on disk. The starter's own compiled JS bundle is not counted:
+//   the gate is about what Forehall ships and what a room loads.
 // - Textures: images decoded on the GPU total at most 32 MB of estimated
 //   texture memory. That is not file size: a 300 KB JPEG of 2048×2048 pixels
 //   takes about 22 MB once uploaded with mipmaps. The estimate reads each
@@ -21,6 +23,9 @@ export const BUDGETS = {
 
 // Folders inside each package that ship to, or are loaded by, an app.
 const SCANNED_FOLDERS = ['dist', 'assets', 'examples'];
+
+// Models, textures and images a starter room loads at runtime.
+export const ROOM_ASSET_FOLDERS = ['starter/public/rooms'];
 
 const TEXTURE_EXTENSIONS = new Set([
     '.png',
@@ -213,28 +218,37 @@ export function measure(root: string): Report {
           )
         : [];
 
+    const folders: string[] = [];
     let sawDist = false;
     for (const pkg of packages) {
         for (const folder of SCANNED_FOLDERS) {
             const dir = join(packagesDir, pkg.name, folder);
             if (!existsSync(dir)) continue;
             if (folder === 'dist') sawDist = true;
-            for (const file of walk(dir)) {
-                report.files += 1;
-                report.assetBytes += statSync(file).size;
-                if (!isTexturePath(file)) continue;
-                const path = relative(root, file);
-                const image = readDimensions(readFileSync(file));
-                if (!image) {
-                    report.errors.push(
-                        `${path}: can't read this image's size. Use PNG, JPEG, WebP or KTX2, or teach scripts/check-size.ts the format.`,
-                    );
-                    continue;
-                }
-                const bytes = textureBytes(image);
-                report.textureBytes += bytes;
-                report.textures.push({ path, ...image, bytes });
+            folders.push(dir);
+        }
+    }
+    for (const folder of ROOM_ASSET_FOLDERS) {
+        const dir = join(root, folder);
+        if (existsSync(dir)) folders.push(dir);
+    }
+
+    for (const dir of folders) {
+        for (const file of walk(dir)) {
+            report.files += 1;
+            report.assetBytes += statSync(file).size;
+            if (!isTexturePath(file)) continue;
+            const path = relative(root, file);
+            const image = readDimensions(readFileSync(file));
+            if (!image) {
+                report.errors.push(
+                    `${path}: can't read this image's size. Use PNG, JPEG, WebP or KTX2, or teach scripts/check-size.ts the format.`,
+                );
+                continue;
             }
+            const bytes = textureBytes(image);
+            report.textureBytes += bytes;
+            report.textures.push({ path, ...image, bytes });
         }
     }
 
