@@ -1,7 +1,7 @@
 import { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { createFrameBudget, createFrameCap } from './quality.js';
+import { createFrameDriver } from './driver.js';
 import { readRendererStats, type RendererStats } from './stats.js';
 
 // What runs inside the canvas: the frame driver, the default controls, the
@@ -54,21 +54,14 @@ function FrameDriver({ fps, onSlow }: { fps: number; onSlow?: () => void }) {
             return;
         }
 
-        const cap = createFrameCap();
-        const budget = createFrameBudget(fps);
-        let last = 0;
+        const driver = createFrameDriver({
+            fps,
+            draw: (seconds) => advance(seconds),
+            onSlow: () => onSlowRef.current?.(),
+        });
         let id = requestAnimationFrame(function tick(now: number) {
             id = requestAnimationFrame(tick);
-
-            if (last && budget.add(now - last)) {
-                onSlowRef.current?.();
-            }
-
-            last = now;
-
-            if (cap.due(now, fps)) {
-                advance(now);
-            }
+            driver.tick(now);
         });
 
         return () => cancelAnimationFrame(id);
