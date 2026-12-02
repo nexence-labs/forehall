@@ -21,3 +21,12 @@ it('seeds no user and ships no real secrets in .env.example', function () {
         ->toContain("SENTRY_LARAVEL_DSN=\n")
         ->toContain('SENTRY_SEND_DEFAULT_PII=false');
 });
+
+it("points APP_URL at Sail's default port, where the README opens the app", function () {
+    $env = file_get_contents(base_path('.env.example'));
+    $compose = file_get_contents(base_path('compose.yaml'));
+
+    // Passkeys check the browser's origin against APP_URL.
+    expect($env)->toContain("APP_URL=http://localhost\n")
+        ->and($compose)->toContain("'\${APP_PORT:-80}:80'");
+});
