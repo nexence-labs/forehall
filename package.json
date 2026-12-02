@@ -16,8 +16,9 @@
         "lint:fix": "eslint . --fix",
         "types": "tsc --noEmit",
         "test": "vitest run --maxWorkers=1",
-        "pack:dry": "pnpm --filter @forehall/space pack --dry-run",
+        "pack:dry": "pnpm --filter @forehall/space --filter @forehall/presence pack --dry-run",
         "size": "node scripts/check-size.ts",
+        "size:room": "node scripts/report-room-chunk.ts",
         "starter:build": "pnpm --filter @forehall/starter run build",
         "starter:types": "pnpm --filter @forehall/starter run types"
     },

@@ -1,17 +1,30 @@
 <?php
 
-// S2 ships a solo room: presence, Reverb and Echo arrive in S3.
-it('has no realtime packages yet', function () {
-    $composer = file_get_contents(base_path('composer.json'));
-    $package = file_get_contents(base_path('package.json'));
+// S3 adds presence on purpose: Reverb, Echo and @forehall/presence. This
+// replaced S2's check that there were no realtime packages.
+it('ships presence on Reverb, with Echo and pusher-js pinned', function () {
+    $composer = json_decode(file_get_contents(base_path('composer.json')), true);
+    $package = json_decode(file_get_contents(base_path('package.json')), true);
 
-    foreach (['laravel/reverb', 'pusher/pusher-php-server'] as $name) {
-        expect($composer)->not->toContain($name);
-    }
+    expect($composer['require'])->toHaveKey('laravel/reverb')
+        ->and($package['dependencies'])->toMatchArray([
+            '@forehall/presence' => 'workspace:*',
+            'laravel-echo' => '2.6.3',
+            'pusher-js' => '8.6.0',
+        ]);
+});
 
-    foreach (['laravel-echo', 'pusher-js', '@forehall/presence'] as $name) {
-        expect($package)->not->toContain($name);
-    }
+it('runs Reverb as its own Sail service on a configurable port', function () {
+    $compose = file_get_contents(base_path('compose.yaml'));
+
+    expect($compose)->toContain('  reverb:')
+        ->toContain("'\${FORWARD_REVERB_PORT:-8080}:8080'")
+        ->toContain('artisan reverb:start');
+});
+
+it('never allows every origin to connect to Reverb', function () {
+    expect(config('reverb.apps.apps.0.allowed_origins'))->toBe(['localhost'])
+        ->not->toContain('*');
 });
 
 it('seeds no user and ships no real secrets in .env.example', function () {
@@ -19,7 +32,13 @@ it('seeds no user and ships no real secrets in .env.example', function () {
 
     expect($env)->toContain("APP_KEY=\n")
         ->toContain("SENTRY_LARAVEL_DSN=\n")
-        ->toContain('SENTRY_SEND_DEFAULT_PII=false');
+        ->toContain('SENTRY_SEND_DEFAULT_PII=false')
+        // The setup step generates these; none is shared.
+        ->toContain("REVERB_APP_ID=\n")
+        ->toContain("REVERB_APP_KEY=\n")
+        ->toContain("REVERB_APP_SECRET=\n")
+        ->toContain('REVERB_ALLOWED_ORIGINS=localhost')
+        ->not->toContain('REVERB_ALLOWED_ORIGINS=*');
 });
 
 it("points APP_URL at Sail's default port, where the README opens the app", function () {

@@ -281,8 +281,14 @@ jobs:
         run: pnpm starter:types
 
       - name: Build (starter)
+        id: starter-build
         if: ${{ !cancelled() && steps.wayfinder.outcome == 'success' && steps.build.outcome == 'success' }}
         run: pnpm starter:build
+
+      # Reported, not gated: there is no JS budget yet (spec #1681, Q1).
+      - name: Room page JS size (starter)
+        if: ${{ !cancelled() && steps.starter-build.outcome == 'success' }}
+        run: pnpm size:room
 
       - name: Pest on Postgres (starter)
         if: ${{ !cancelled() && steps.starter-composer.outcome == 'success' }}
@@ -315,6 +321,7 @@ jobs:
           psql -h 127.0.0.1 -U forehall -d testing -c 'CREATE DATABASE boot'
           cp .env.example .env
           php artisan key:generate --no-interaction
+          php artisan forehall:reverb-keys --no-interaction
           php artisan migrate --seed --force --no-interaction
           php artisan serve --port=8123 > /tmp/serve.log 2>&1 &
           for i in $(seq 1 20); do curl -fs http://127.0.0.1:8123/up > /dev/null && break; sleep 0.5; done
