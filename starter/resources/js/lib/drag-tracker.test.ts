@@ -47,6 +47,21 @@ describe('createDragTracker', () => {
         expect(drags.end(1)).toBeNull();
     });
 
+    it('lets a pending save clear its drag after a click during it', () => {
+        const drags = createDragTracker<string>();
+        drags.start(1);
+        drags.move(1, 'first');
+        const first = drags.end(1)!;
+
+        drags.start(1); // a click, no movement
+        drags.end(1);
+
+        // The first save finishes: its drag is still the latest, so the
+        // page clears it and shows the saved and remote state again.
+        expect(drags.isLatest(1, first.token)).toBe(true);
+        expect(drags.finish(1, first.token)).toBe(true);
+    });
+
     it('forgets a drag once its own save is done', () => {
         const drags = createDragTracker<string>();
         drags.start(1);
