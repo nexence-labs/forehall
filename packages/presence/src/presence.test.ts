@@ -130,8 +130,8 @@ describe('connection states', () => {
         expect(presence.state()).toBe('online');
         expect(calls.states).toEqual(['online']);
         expect(presence.members()).toEqual([ada, bo]);
-        // The page's props are fresh on the first join.
-        expect(calls.resyncs).toBe(0);
+        // Moves saved between the page load and this join were missed.
+        expect(calls.resyncs).toBe(1);
     });
 
     it('goes offline (solo) when the first join times out', () => {
@@ -258,7 +258,8 @@ describe('reconnecting', () => {
 
         expect(presence.state()).toBe('online');
         expect(presence.members()).toEqual([ada, bo]);
-        expect(calls.resyncs).toBe(1);
+        // Once for the first join, once for the re-join.
+        expect(calls.resyncs).toBe(2);
     });
 
     it('stops retrying once closed', () => {
@@ -451,6 +452,7 @@ describe('previews', () => {
             transform: transform(1),
             based_on: 7,
             seq: 1,
+            session: expect.stringMatching(/^[0-9a-f]{16}$/),
         });
     });
 
@@ -501,6 +503,42 @@ describe('previews', () => {
             { objectId: 1, transform: transform(5), sender: 'd4e5f6' },
             { objectId: 1, transform: transform(6), sender: 'other' },
         ]);
+    });
+
+    it("accepts a reloaded tab's previews although its count restarted", () => {
+        const { fake, calls } = setup();
+        const preview = fake.latest().whisper.get('preview')!;
+        const from = { user_id: 'd4e5f6' };
+        const ok = (seq: number, x: number, session: string) => ({
+            object_id: 1,
+            transform: transform(x),
+            based_on: 0,
+            seq,
+            session,
+        });
+
+        preview(ok(40, 1, 'aaaa'), from);
+        preview(ok(1, 2, 'bbbb'), from); // the same user, after a reload
+        preview(ok(39, 3, 'aaaa'), from); // still out of order for 'aaaa'
+
+        expect(calls.previews).toEqual([
+            { objectId: 1, transform: transform(1), sender: 'd4e5f6' },
+            { objectId: 1, transform: transform(2), sender: 'd4e5f6' },
+        ]);
+    });
+
+    it('gives each instance its own session for its previews', () => {
+        const first = setup();
+        const second = setup();
+        first.fake.latest().here!([ada]);
+        second.fake.latest().here!([ada]);
+
+        first.presence.sendPreview(1, transform(1));
+        second.presence.sendPreview(1, transform(1));
+
+        expect(first.fake.whispers[0]!.data.session).not.toBe(
+            second.fake.whispers[0]!.data.session,
+        );
     });
 });
 

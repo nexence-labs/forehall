@@ -1,3 +1,4 @@
+import { createDragTracker } from '@/lib/drag-tracker';
 import { getEcho } from '@/lib/echo';
 import { moveObject } from '@/lib/move-object';
 import { show } from '@/routes/forehall/rooms';
@@ -257,12 +258,8 @@ export default function ShowRoom({ room, objects }: Props) {
     const [previews, setPreviews] = useState<Map<number, Transform>>(new Map());
     const [saved, setSaved] = useState<Map<number, Saved>>(new Map());
     const dragging = useRef<number | null>(null);
-    const ownDragRef = useRef(ownDrag);
+    const [drags] = useState(() => createDragTracker<Transform>());
     const previewTimers = useRef(new Map<number, number>());
-
-    useEffect(() => {
-        ownDragRef.current = ownDrag;
-    }, [ownDrag]);
 
     const dropPreview = useCallback((id: number) => {
         window.clearTimeout(previewTimers.current.get(id));
@@ -349,11 +346,13 @@ export default function ShowRoom({ room, objects }: Props) {
 
     const onDragStart = (id: number) => {
         dragging.current = id;
+        drags.start(id);
         setError(null);
         dropPreview(id);
     };
 
     const onDrag = (id: number, transform: Transform) => {
+        drags.move(id, transform);
         setOwnDrag((current) => new Map(current).set(id, transform));
         presence?.sendPreview(id, transform);
     };
@@ -361,20 +360,26 @@ export default function ShowRoom({ room, objects }: Props) {
     const onDrop = (id: number) => {
         dragging.current = null;
         presence?.cancelPreview(id);
-        const transform = ownDragRef.current.get(id);
+        const ended = drags.end(id);
 
-        const clear = () =>
+        if (ended === null) {
+            return; // A click, not a drag.
+        }
+
+        // Only this drag's own save may clear what it shows: a newer drag
+        // of the same object may have started while it was in flight.
+        const clear = () => {
+            if (!drags.finish(id, ended.token)) {
+                return;
+            }
             setOwnDrag((current) => {
                 const next = new Map(current);
                 next.delete(id);
                 return next;
             });
+        };
 
-        if (transform === undefined) {
-            return; // A click, not a drag.
-        }
-
-        moveObject(room.slug, id, transform, presence?.socketId())
+        moveObject(room.slug, id, ended.value, presence?.socketId())
             .then((move) => {
                 if (
                     presence === null ||

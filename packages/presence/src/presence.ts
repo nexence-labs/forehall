@@ -135,6 +135,20 @@ function parseMember(value: unknown): Member | null {
     return typeof name === 'string' ? { id, label, name } : { id, label };
 }
 
+function newSessionId(): string {
+    const bytes = new Uint8Array(8);
+
+    if (typeof globalThis.crypto?.getRandomValues === 'function') {
+        globalThis.crypto.getRandomValues(bytes);
+    } else {
+        for (let i = 0; i < bytes.length; i++) {
+            bytes[i] = Math.floor(Math.random() * 256);
+        }
+    }
+
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 function senderOf(metadata: unknown): string | null {
     if (isRecord(metadata) && typeof metadata.user_id === 'string') {
         return metadata.user_id;
@@ -164,12 +178,14 @@ export function createRoomPresence(options: RoomPresenceOptions): RoomPresence {
     const previewSeqs = new Map<string, number>();
     const pendingPreviews = new Map<number, Transform>();
     let previewSeq = 0;
+    // Tells this instance's previews apart from an earlier one of the same
+    // user (a reload or another tab), whose sequence numbers were higher.
+    const session = newSessionId();
     let lastPreviewAt = Number.NEGATIVE_INFINITY;
     let previewTimer: ReturnType<typeof setTimeout> | undefined;
     let connectTimer: ReturnType<typeof setTimeout> | undefined;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
-    let everOnline = false;
     let channel: PresenceChannelLike | null = null;
     let closed = false;
     let unbindConnection: (() => void) | undefined;
@@ -215,17 +231,13 @@ export function createRoomPresence(options: RoomPresenceOptions): RoomPresence {
             }
         }
 
-        // A join after the first one means the connection dropped (the
-        // transport re-joins on its own) or a retry worked: moves may have
-        // been missed, so fetch the room again.
-        const missedSome = everOnline || state === 'offline';
-        everOnline = true;
         setState('online');
         emitMembers();
 
-        if (missedSome) {
-            options.onResync?.();
-        }
+        // Moves saved before this join never reach this client: between
+        // the page load and the first join, or while the connection was
+        // down. Fetch the room again on every join.
+        options.onResync?.();
     }
 
     function fail(): void {
@@ -307,7 +319,11 @@ export function createRoomPresence(options: RoomPresenceOptions): RoomPresence {
         }
 
         const sender = senderOf(metadata);
-        const key = `${sender ?? '?'}:${objectId}`;
+        const from =
+            typeof payload.session === 'string' && payload.session.length <= 64
+                ? payload.session
+                : '';
+        const key = `${sender ?? '?'}:${from}:${objectId}`;
 
         if (payload.seq <= (previewSeqs.get(key) ?? -1)) {
             return; // Out of order.
@@ -390,6 +406,7 @@ export function createRoomPresence(options: RoomPresenceOptions): RoomPresence {
                     transform,
                     based_on: revisions.get(objectId) ?? 0,
                     seq: previewSeq,
+                    session,
                 });
             } catch {
                 // A preview is best effort; the saved move follows.
