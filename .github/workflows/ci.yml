@@ -196,7 +196,12 @@ jobs:
       - name: Find the Composer cache
         id: composer-cache
         if: ${{ !cancelled() && steps.php.outcome == 'success' }}
-        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+        # --global: there's no composer.json at the repository root. The
+        # lookup runs on its own line so a failure stops the step instead of
+        # writing an empty path.
+        run: |
+          dir=$(composer config --global cache-files-dir)
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
 
       # A library has no lockfile, so the key follows composer.json and the
       # PHP version; restore-keys fall back to the newest cache for that PHP.
