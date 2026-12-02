@@ -1,0 +1,288 @@
+import { Canvas } from '@react-three/fiber';
+import {
+    Component,
+    useCallback,
+    useEffect,
+    useMemo,
+    useState,
+    useSyncExternalStore,
+    type CSSProperties,
+    type ErrorInfo,
+    type KeyboardEvent,
+    type ReactNode,
+} from 'react';
+import { readDeviceFacts } from './device.js';
+import { keyboardAction } from './keyboard.js';
+import { DevOverlay } from './overlay.js';
+import {
+    defaultRendererPolicy,
+    type RendererDecision,
+    type RendererPolicy,
+} from './policy.js';
+import {
+    lowerTier,
+    type DeviceFacts,
+    type Motion,
+    type RunningTier,
+    type Tier,
+    type TierSettings,
+} from './quality.js';
+import { SpaceScene, type ControlsPreset } from './scene.js';
+import { SelectionProvider, useSelection } from './selection.js';
+import type { RendererStats } from './stats.js';
+
+// The one place a Forehall app mounts a 3D scene. It reads the device, asks
+// the renderer policy for canvas or poster, and steps down a tier when frames
+// run slow. This is the only file in Forehall that imports R3F's Canvas.
+
+export type SpaceProps = {
+    /** The 3D scene: R3F elements, rendered inside the canvas. */
+    children: ReactNode;
+    /**
+     * HTML shown instead of the canvas: on the server, before the device is
+     * read, without WebGL2, with reduced motion, when Motion is off, or if
+     * the canvas fails to start.
+     */
+    poster: ReactNode;
+    /** The visitor's Motion choice. Default `full`. */
+    motion?: Motion;
+    /** Overrides the default renderer policy. */
+    policy?: RendererPolicy;
+    /** Per-tier pixel ratio and frame rate caps. */
+    tierSettings?: Readonly<Record<RunningTier, TierSettings>>;
+    /** Device facts to use instead of reading the browser (tests, demos). */
+    facts?: DeviceFacts;
+    /** Default `orbit`: drag to orbit, click to select. */
+    controls?: ControlsPreset;
+    camera?: { position?: [number, number, number]; fov?: number };
+    /** Shows tier, reason and renderer numbers. Development only. */
+    devOverlay?: boolean;
+    /** Called whenever the policy decides (start, slow-frame drops). */
+    onDecision?: (decision: RendererDecision) => void;
+    /** Accessible name for the scene. */
+    label?: string;
+    className?: string;
+    style?: CSSProperties;
+};
+
+export function Space(props: SpaceProps) {
+    return (
+        <SelectionProvider>
+            <SpaceRoot {...props} />
+        </SelectionProvider>
+    );
+}
+
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+
+// Device facts are read once per page and shared by every Space. They are
+// re-read when reduced motion is turned on or off mid-visit.
+let deviceFacts: DeviceFacts | null = null;
+
+function currentDeviceFacts(): DeviceFacts {
+    deviceFacts ??= readDeviceFacts();
+
+    return deviceFacts;
+}
+
+let subscribers = 0;
+
+function sameFacts(a: DeviceFacts, b: DeviceFacts): boolean {
+    return (Object.keys(a) as (keyof DeviceFacts)[]).every(
+        (key) => a[key] === b[key],
+    );
+}
+
+/** Re-reads the device; keeps the cached object when nothing changed. */
+function refreshDeviceFacts(): void {
+    const fresh = readDeviceFacts();
+
+    if (!deviceFacts || !sameFacts(deviceFacts, fresh)) {
+        deviceFacts = fresh;
+    }
+}
+
+function subscribeToDevice(onChange: () => void): () => void {
+    // Nothing listened while no Space was mounted, so the cache may be
+    // stale (reduced motion turned on on another route). React re-checks
+    // the snapshot after subscribing and re-renders if this changed it.
+    if (subscribers === 0 && deviceFacts) {
+        refreshDeviceFacts();
+    }
+
+    subscribers++;
+
+    if (typeof window === 'undefined' || !window.matchMedia) {
+        return () => {
+            subscribers--;
+        };
+    }
+
+    const query = window.matchMedia(REDUCED_MOTION);
+    const reread = () => {
+        refreshDeviceFacts();
+        onChange();
+    };
+    query.addEventListener?.('change', reread);
+
+    return () => {
+        subscribers--;
+        query.removeEventListener?.('change', reread);
+    };
+}
+
+const noSubscription = () => () => {};
+const serverFacts = () => null;
+
+/**
+ * The device facts, or null on the server and while hydrating, so the server
+ * and the first client render agree: both show the poster.
+ */
+function useDeviceFacts(given: DeviceFacts | undefined): DeviceFacts | null {
+    return useSyncExternalStore(
+        given ? noSubscription : subscribeToDevice,
+        given ? () => given : currentDeviceFacts,
+        serverFacts,
+    );
+}
+
+function SpaceRoot({
+    children,
+    poster,
+    motion = 'full',
+    policy = defaultRendererPolicy,
+    tierSettings,
+    facts: givenFacts,
+    controls = 'orbit',
+    camera,
+    devOverlay = false,
+    onDecision,
+    label,
+    className,
+    style,
+}: SpaceProps) {
+    const { select } = useSelection();
+    const facts = useDeviceFacts(givenFacts);
+    const [capable, setCapable] = useState<Tier | undefined>(undefined);
+    const [failed, setFailed] = useState(false);
+    const [stats, setStats] = useState<RendererStats | null>(null);
+
+    const decision = useMemo<RendererDecision | null>(() => {
+        if (!facts) {
+            return null;
+        }
+
+        if (failed) {
+            return {
+                kind: 'poster',
+                tier: 'still',
+                reason: 'The 3D canvas failed to start',
+            };
+        }
+
+        return policy({ facts, motion, capable, tierSettings });
+    }, [facts, failed, policy, motion, capable, tierSettings]);
+
+    useEffect(() => {
+        if (decision) {
+            onDecision?.(decision);
+        }
+    }, [decision, onDecision]);
+
+    const onSlow = useCallback(() => {
+        if (decision?.kind === 'canvas') {
+            setCapable(lowerTier(decision.tier));
+        }
+    }, [decision]);
+
+    const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        if (keyboardAction(event.key) === 'clear-selection') {
+            select(null);
+        }
+    };
+
+    const canvas = decision?.kind === 'canvas' ? decision : null;
+
+    return (
+        <div
+            className={className}
+            style={{
+                position: 'relative',
+                width: '100%',
+                height: '100%',
+                ...style,
+            }}
+            data-forehall-space=""
+            data-tier={decision?.tier ?? 'pending'}
+            role="group"
+            aria-label={label}
+            tabIndex={canvas ? 0 : undefined}
+            onKeyDown={canvas ? onKeyDown : undefined}
+        >
+            {canvas ? (
+                <CanvasBoundary onError={() => setFailed(true)}>
+                    <Canvas
+                        frameloop="never"
+                        dpr={[1, canvas.settings.dpr]}
+                        gl={{
+                            antialias: canvas.tier !== 'lite',
+                            powerPreference: 'high-performance',
+                        }}
+                        camera={{
+                            position: camera?.position ?? [3, 2, 4],
+                            fov: camera?.fov ?? 50,
+                        }}
+                        onPointerMissed={() => select(null)}
+                    >
+                        <SpaceScene
+                            fps={canvas.settings.fps}
+                            controls={controls}
+                            onSlow={onSlow}
+                            onStats={devOverlay ? setStats : undefined}
+                        >
+                            {children}
+                        </SpaceScene>
+                    </Canvas>
+                </CanvasBoundary>
+            ) : (
+                <div
+                    data-forehall-poster=""
+                    style={{ width: '100%', height: '100%' }}
+                >
+                    {poster}
+                </div>
+            )}
+            {devOverlay ? (
+                <DevOverlay decision={decision} stats={canvas ? stats : null} />
+            ) : null}
+        </div>
+    );
+}
+
+/** Turns a canvas that can't start (no context, lost GPU) into the poster. */
+class CanvasBoundary extends Component<
+    { children: ReactNode; onError: () => void },
+    { failed: boolean }
+> {
+    override state = { failed: false };
+
+    static getDerivedStateFromError() {
+        return { failed: true };
+    }
+
+    override componentDidCatch(error: Error, info: ErrorInfo) {
+        this.props.onError();
+
+        if (typeof console !== 'undefined') {
+            console.warn(
+                '[forehall] The 3D canvas failed to start.',
+                error,
+                info,
+            );
+        }
+    }
+
+    override render() {
+        return this.state.failed ? null : this.props.children;
+    }
+}
