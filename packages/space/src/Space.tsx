@@ -85,19 +85,50 @@ function currentDeviceFacts(): DeviceFacts {
     return deviceFacts;
 }
 
+let subscribers = 0;
+
+function sameFacts(a: DeviceFacts, b: DeviceFacts): boolean {
+    return (Object.keys(a) as (keyof DeviceFacts)[]).every(
+        (key) => a[key] === b[key],
+    );
+}
+
+/** Re-reads the device; keeps the cached object when nothing changed. */
+function refreshDeviceFacts(): void {
+    const fresh = readDeviceFacts();
+
+    if (!deviceFacts || !sameFacts(deviceFacts, fresh)) {
+        deviceFacts = fresh;
+    }
+}
+
 function subscribeToDevice(onChange: () => void): () => void {
+    // Nothing listened while no Space was mounted, so the cache may be
+    // stale (reduced motion turned on on another route). React re-checks
+    // the snapshot after subscribing and re-renders if this changed it.
+    if (subscribers === 0 && deviceFacts) {
+        refreshDeviceFacts();
+    }
+
+    subscribers++;
+
     if (typeof window === 'undefined' || !window.matchMedia) {
-        return () => {};
+        return () => {
+            subscribers--;
+        };
     }
 
     const query = window.matchMedia(REDUCED_MOTION);
     const reread = () => {
-        deviceFacts = readDeviceFacts();
+        refreshDeviceFacts();
         onChange();
     };
     query.addEventListener?.('change', reread);
 
-    return () => query.removeEventListener?.('change', reread);
+    return () => {
+        subscribers--;
+        query.removeEventListener?.('change', reread);
+    };
 }
 
 const noSubscription = () => () => {};

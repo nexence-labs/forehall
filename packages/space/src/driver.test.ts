@@ -13,8 +13,48 @@ describe('createFrameDriver', () => {
         driver.tick(1000 + 1000 / 60);
 
         expect(draws).toHaveLength(2);
-        expect(draws[0]).toBe(1);
         // One 60fps frame later: a useFrame delta of ~0.0167s.
+        expect(draws[1]! - draws[0]!).toBeCloseTo(1 / 60, 6);
+    });
+
+    it('starts the clock at the canvas, not the page', () => {
+        const draws: number[] = [];
+        const driver = createFrameDriver({
+            fps: 60,
+            draw: (seconds) => draws.push(seconds),
+        });
+
+        // Mounted two minutes into the visit.
+        driver.tick(120_000);
+        driver.tick(120_000 + 1000 / 60);
+
+        expect(draws[0]).toBe(0);
+        expect(draws[1]).toBeCloseTo(1 / 60, 6);
+    });
+
+    it('carries on from R3F’s clock after an fps change or remount', () => {
+        const draws: number[] = [];
+        const driver = createFrameDriver({
+            fps: 30,
+            draw: (seconds) => draws.push(seconds),
+            startSeconds: 42.5,
+        });
+
+        driver.tick(90_000);
+
+        expect(draws).toEqual([42.5]);
+    });
+
+    it('counts a pause as one frame, not the whole gap', () => {
+        const draws: number[] = [];
+        const driver = createFrameDriver({
+            fps: 60,
+            draw: (seconds) => draws.push(seconds),
+        });
+
+        driver.tick(1000);
+        driver.tick(31_000); // Back from a hidden tab.
+
         expect(draws[1]! - draws[0]!).toBeCloseTo(1 / 60, 6);
     });
 

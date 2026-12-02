@@ -43,6 +43,7 @@ export function SpaceScene({
  */
 function FrameDriver({ fps, onSlow }: { fps: number; onSlow?: () => void }) {
     const advance = useThree((state) => state.advance);
+    const getState = useThree((state) => state.get);
     const onSlowRef = useRef(onSlow);
 
     useEffect(() => {
@@ -58,6 +59,7 @@ function FrameDriver({ fps, onSlow }: { fps: number; onSlow?: () => void }) {
             fps,
             draw: (seconds) => advance(seconds),
             onSlow: () => onSlowRef.current?.(),
+            startSeconds: getState().clock.elapsedTime,
         });
         let id = requestAnimationFrame(function tick(now: number) {
             id = requestAnimationFrame(tick);
@@ -65,7 +67,7 @@ function FrameDriver({ fps, onSlow }: { fps: number; onSlow?: () => void }) {
         });
 
         return () => cancelAnimationFrame(id);
-    }, [advance, fps]);
+    }, [advance, getState, fps]);
 
     return null;
 }

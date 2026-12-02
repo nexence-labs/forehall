@@ -126,4 +126,38 @@ describe('Space', () => {
             space.querySelector('[data-forehall-overlay]')?.textContent,
         ).toBe('still · No WebGL2');
     });
+
+    it('re-reads reduced motion when a Space mounts again', () => {
+        // Reads the real (jsdom) device, which has no WebGL2.
+        let reduced = false;
+        const listeners = new Set<() => void>();
+        vi.stubGlobal('matchMedia', (query: string) => ({
+            matches: query.includes('reduced-motion') && reduced,
+            addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+            removeEventListener: (_: string, fn: () => void) =>
+                listeners.delete(fn),
+        }));
+        const reasons: string[] = [];
+        const ui = (
+            <Space
+                poster={<p>Poster</p>}
+                onDecision={(d) => reasons.push(d.reason)}
+            >
+                <mesh />
+            </Space>
+        );
+
+        render(ui);
+        expect(reasons.at(-1)).toBe('No WebGL2');
+
+        // Unmounted (another route); reduced motion turned on meanwhile.
+        act(() => root.render(null));
+        expect(listeners.size).toBe(0);
+        reduced = true;
+
+        render(ui);
+        expect(reasons.at(-1)).toBe('Reduced motion is on');
+
+        vi.unstubAllGlobals();
+    });
 });
