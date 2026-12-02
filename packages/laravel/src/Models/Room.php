@@ -18,6 +18,14 @@ class Room extends Model
 
     protected $fillable = ['slug', 'name'];
 
+    /** The presence channel pattern; Echo joins it as `forehall.rooms.{slug}`. */
+    public const string PRESENCE_CHANNEL = 'forehall.rooms.{room}';
+
+    public function presenceChannel(): string
+    {
+        return 'forehall.rooms.'.$this->slug;
+    }
+
     public function getRouteKeyName(): string
     {
         return 'slug';
