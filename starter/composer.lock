@@ -676,16 +676,19 @@
         },
         {
             "name": "forehall/laravel",
-            "version": "dev-feat/s2-starter",
+            "version": "dev-feat/s3-laravel",
             "dist": {
                 "type": "path",
                 "url": "../packages/laravel",
-                "reference": "c3c52d7c5a21dc393d7e1bfb337cbe297f975554"
+                "reference": "f09ef8154e0c4ad6a7012bbe922275022f4b01d6"
             },
             "require": {
+                "illuminate/auth": "^13.45",
+                "illuminate/broadcasting": "^13.45",
                 "illuminate/contracts": "^13.45",
                 "illuminate/database": "^13.45",
                 "illuminate/http": "^13.45",
+                "illuminate/log": "^13.45",
                 "illuminate/routing": "^13.45",
                 "illuminate/support": "^13.45",
                 "illuminate/validation": "^13.45",
@@ -696,7 +699,8 @@
                 "larastan/larastan": "^3.15",
                 "laravel/pint": "^1.32",
                 "orchestra/testbench": "^11.3",
-                "pestphp/pest": "^5.3"
+                "pestphp/pest": "^5.3",
+                "pusher/pusher-php-server": "^7.2"
             },
             "type": "library",
             "extra": {

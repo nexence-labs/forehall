@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $room_id
  * @property string $name
  * @property Transform $transform
+ * @property int $revision How many times it has been moved.
  */
 class RoomObject extends Model
 {
@@ -23,7 +24,7 @@ class RoomObject extends Model
 
     protected function casts(): array
     {
-        return ['transform' => AsTransform::class];
+        return ['transform' => AsTransform::class, 'revision' => 'integer'];
     }
 
     /** @return BelongsTo<Room, $this> */

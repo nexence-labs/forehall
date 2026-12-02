@@ -32,6 +32,7 @@ it('shows a signed-in user the room and its objects', function () {
                     'rotation' => [0, 1.5708, 0],
                     'scale' => [2, 2, 2],
                 ],
+                'revision' => 0,
             ]));
 });
 
@@ -60,7 +61,7 @@ it('never puts other users in the room props', function () {
 
     $response->assertInertia(fn (Assert $page) => $page
         ->has('room', fn (Assert $room) => $room->hasAll(['slug', 'name']))
-        ->has('objects.0', fn (Assert $object) => $object->hasAll(['id', 'name', 'transform'])));
+        ->has('objects.0', fn (Assert $object) => $object->hasAll(['id', 'name', 'transform', 'revision'])));
 
     expect($other->id)->not->toBe($viewer->id);
 });

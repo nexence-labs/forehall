@@ -11,14 +11,17 @@ used from inside the Forehall monorepo through a Composer path repository.
 - **Models.** `Room` (found by `slug` in URLs) and `RoomObject` (a name and a
   `Transform`: position, rotation in radians, and scale, each three finite
   numbers, stored as JSON).
-- **Migrations** for `forehall_rooms` and `forehall_room_objects`, loaded
+- **Migrations** for `forehall_rooms` and `forehall_room_objects` (with a
+  `revision` that counts each object's moves), loaded
   automatically. Publish them with `php artisan vendor:publish --tag=forehall-migrations`
   if you want copies.
 - **A default room.** `DefaultRoom::ensure()`, or
   `Forehall\Laravel\Database\Seeders\DefaultRoomSeeder`, creates the room
   `default` with one cube. Running it again changes nothing.
-- **A policy.** `RoomPolicy` lets anyone signed in into a room and keeps
-  guests out. In v0.1 every signed-in user shares the default room.
+- **A policy.** `RoomPolicy` lets anyone signed in into a room (`view`) and
+  move its objects (`move`), and keeps guests out. In v0.1 every signed-in
+  user shares the default room, so anyone who can register can move its
+  objects.
 - **A route.** `GET /rooms/{room}` (named `forehall.rooms.show`, behind
   `web` and `auth`) renders the Inertia page `rooms/show` with these props:
 
@@ -33,7 +36,8 @@ used from inside the Forehall monorepo through a Composer path repository.
                     "position": [0, 0, 0],
                     "rotation": [0, 0, 0],
                     "scale": [1, 1, 1]
-                }
+                },
+                "revision": 0
             }
         ]
     }
@@ -45,18 +49,67 @@ used from inside the Forehall monorepo through a Composer path repository.
   as a transform. Saving a model with a bad transform throws
   `InvalidTransform`.
 
+## Moving objects
+
+`PUT /rooms/{room}/objects/{object}` (named `forehall.rooms.objects.move`,
+behind the same middleware plus a per-user rate limit) takes
+`{"transform": {...}}`. It checks the `move` ability, refuses a bad transform
+or one out of bounds with a 422, saves it, adds one to the object's
+`revision`, and returns:
+
+```json
+{ "object": { "id": 1, "transform": { "...": "..." }, "revision": 3 } }
+```
+
+Then it broadcasts `ObjectMoved` (as `.object.moved`) on the room's presence
+channel to everyone but the mover, with `object_id`, `transform`, `revision`
+and `sender` (an opaque participant id). Send Echo's socket id in the
+`X-Socket-ID` header to be left out: Inertia 3 doesn't send it for you. The
+event is broadcast straight away, so no queue worker is needed. If the
+broadcast fails, the move is still saved and the failure is logged.
+
+## Presence
+
+The package registers a presence channel, `forehall.rooms.{slug}`, for
+anyone the room policy lets `view` the room. Members see each other as:
+
+```json
+{ "id": "3f9c2a…", "label": "Guest 3F9C" }
+```
+
+The `id` comes from the user's id and the app key, so it can't be read
+back. Email is never shared. Set `forehall.presence.show_names` to `true` in
+your published config to add each user's `name`.
+
+Two things belong in your app:
+
+- **Use `Forehall\Laravel\Concerns\BroadcastsAsParticipant` on your user
+  model.** Laravel puts the user's id in presence channel data, where every
+  member can read it; the trait sends the opaque id instead.
+- **Give the broadcasting auth route the room's middleware**, for example
+  `withBroadcasting(..., ['middleware' => ['web', 'auth', 'verified']])` in
+  `bootstrap/app.php`.
+
+Presence shows who is in a room right now; nothing is stored. Whoever deploys
+an app built on this decides whether names are shown, and is responsible for
+telling their users.
+
 It works with your app's own user model: nothing here refers to `App\Models\User`.
 
 ## Configuration
 
 Publish `config/forehall.php` with `php artisan vendor:publish --tag=forehall-config`
-to change the route prefix, middleware, route name, page component or the
-default room's slug and name. Set `forehall.routes.enabled` to `false` to
+to change the route prefix, middleware, route names, page component, the
+default room's slug and name, the move rate limit (`moves.per_minute`, 120 by
+default), the bounds on position and scale (`moves.max_position`, 1000, and
+`moves.max_scale`, 100), and whether presence is on or shows names. Set `forehall.routes.enabled` to `false` to
 register the `ShowRoom` controller on a route of your own.
 
 ## Requirements
 
-PHP 8.4, Laravel 13 and `inertiajs/inertia-laravel` 3.
+PHP 8.4, Laravel 13 and `inertiajs/inertia-laravel` 3. Presence and the
+move broadcast need a broadcaster that speaks Pusher's protocol, such as
+Laravel Reverb. Without one the move endpoint still saves.
 
 ## Development
 

@@ -23,6 +23,7 @@ class ShowRoom
                 'id' => $object->id,
                 'name' => $object->name,
                 'transform' => $object->transform->toArray(),
+                'revision' => $object->revision,
             ],
         );
 
