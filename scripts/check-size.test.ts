@@ -65,7 +65,21 @@ function webp(chunk: 'VP8 ' | 'VP8L' | 'VP8X', w: number, h: number) {
     return bytes;
 }
 
-function ktx2(width: number, height: number): Uint8Array {
+type Ktx2Layout = {
+    vkFormat?: number;
+    depth?: number;
+    layers?: number;
+    faces?: number;
+};
+
+const VK_FORMAT_BC7_UNORM = 145;
+const VK_FORMAT_R8G8B8A8_UNORM = 37;
+
+function ktx2(
+    width: number,
+    height: number,
+    { vkFormat = 0, depth = 0, layers = 0, faces = 1 }: Ktx2Layout = {},
+): Uint8Array {
     const bytes = new Uint8Array(80);
     const view = new DataView(bytes.buffer);
     bytes.set(
@@ -75,8 +89,12 @@ function ktx2(width: number, height: number): Uint8Array {
         ],
         0,
     );
+    view.setUint32(12, vkFormat, true);
     view.setUint32(20, width, true);
     view.setUint32(24, height, true);
+    view.setUint32(28, depth, true);
+    view.setUint32(32, layers, true);
+    view.setUint32(36, faces, true);
     return bytes;
 }
 
@@ -117,7 +135,32 @@ describe('readDimensions', () => {
             kind: 'ktx2',
             width: 2048,
             height: 1024,
+            slices: 1,
+            bytesPerPixel: 1,
         });
+    });
+
+    it('counts every KTX2 face, layer and depth slice', () => {
+        expect(readDimensions(ktx2(512, 512, { faces: 6 }))).toMatchObject({
+            slices: 6,
+        });
+        expect(
+            readDimensions(ktx2(512, 512, { layers: 4, faces: 6 })),
+        ).toMatchObject({ slices: 24 });
+        expect(readDimensions(ktx2(64, 64, { depth: 64 }))).toMatchObject({
+            slices: 64,
+        });
+    });
+
+    it('counts uncompressed KTX2 formats at the worst case', () => {
+        expect(
+            readDimensions(
+                ktx2(256, 256, { vkFormat: VK_FORMAT_R8G8B8A8_UNORM }),
+            ),
+        ).toMatchObject({ bytesPerPixel: 16 });
+        expect(
+            readDimensions(ktx2(256, 256, { vkFormat: VK_FORMAT_BC7_UNORM })),
+        ).toMatchObject({ bytesPerPixel: 1 });
     });
 
     it('returns null for formats it does not know', () => {
@@ -137,10 +180,22 @@ describe('textureBytes', () => {
         );
     });
 
-    it('counts 1 byte a pixel for KTX2', () => {
-        expect(textureBytes({ kind: 'ktx2', width: 1024, height: 1024 })).toBe(
-            Math.ceil(1024 * 1024 * (4 / 3)),
-        );
+    it('counts 1 byte a pixel for block-compressed KTX2', () => {
+        expect(
+            textureBytes({
+                kind: 'ktx2',
+                width: 1024,
+                height: 1024,
+                bytesPerPixel: 1,
+            }),
+        ).toBe(Math.ceil(1024 * 1024 * (4 / 3)));
+    });
+
+    it('counts a 4096² BC7 cubemap as six faces (128 MiB)', () => {
+        const cubemap = readDimensions(
+            ktx2(4096, 4096, { vkFormat: VK_FORMAT_BC7_UNORM, faces: 6 }),
+        )!;
+        expect(textureBytes(cubemap)).toBe(128 * 1024 * 1024);
     });
 });
 

@@ -38,7 +38,15 @@ const TEXTURE_EXTENSIONS = new Set([
 // Mipmaps add a third on top of the base level.
 const MIPMAP_FACTOR = 4 / 3;
 
-export type Dimensions = { width: number; height: number };
+// `slices` is how many 2D images the file holds (depth × layers × faces for a
+// KTX2 volume, array or cubemap); 1 when absent. `bytesPerPixel` overrides the
+// default for the kind.
+export type Dimensions = {
+    width: number;
+    height: number;
+    slices?: number;
+    bytesPerPixel?: number;
+};
 export type ImageKind = 'png' | 'jpeg' | 'webp' | 'ktx2';
 
 export function readDimensions(
@@ -121,25 +129,49 @@ export function readDimensions(
         return null;
     }
 
-    // KTX2: 12-byte identifier, then vkFormat, typeSize, width and height.
-    if (bytes.length >= 28 && ascii(1, 6) === 'KTX 20') {
+    // KTX2: 12-byte identifier, then vkFormat, typeSize, pixelWidth,
+    // pixelHeight, pixelDepth, layerCount, faceCount and levelCount. Height,
+    // depth and layer count are 0 when unused.
+    if (bytes.length >= 44 && ascii(1, 6) === 'KTX 20') {
+        const vkFormat = view.getUint32(12, true);
+        const depth = Math.max(1, view.getUint32(28, true));
+        const layers = Math.max(1, view.getUint32(32, true));
+        const faces = Math.max(1, view.getUint32(36, true));
         return {
             kind: 'ktx2',
             width: view.getUint32(20, true),
             height: Math.max(1, view.getUint32(24, true)),
+            slices: depth * layers * faces,
+            bytesPerPixel: isBlockCompressed(vkFormat) ? 1 : 16,
         };
     }
 
     return null;
 }
 
-// Estimated GPU memory for one texture, mipmaps included. PNG, JPEG and WebP
-// decode to 4 bytes a pixel. KTX2 stays block-compressed on the GPU (BC7,
-// ASTC 4×4 and ETC2 RGBA are 1 byte a pixel), so it counts 1.
+// KTX2 formats that stay block-compressed on the GPU, at 1 byte a pixel or
+// less: Basis Universal (vkFormat 0, transcoded to BC7, ASTC or ETC2 on
+// load), BC1–7, ETC2/EAC and ASTC (131–184), and the extension formats such
+// as PVRTC and ASTC HDR (1000054000 and up).
+function isBlockCompressed(vkFormat: number): boolean {
+    return (
+        vkFormat === 0 ||
+        (vkFormat >= 131 && vkFormat <= 184) ||
+        vkFormat >= 1000054000
+    );
+}
+
+// Estimated GPU memory for one texture file, mipmaps included. PNG, JPEG and
+// WebP decode to 4 bytes a pixel. Block-compressed KTX2 counts 1 byte a pixel
+// (BC7, ASTC 4×4 and ETC2 RGBA; the smaller formats count high). Any other
+// KTX2 format counts the worst case, 16 bytes a pixel (RGBA32F), so an
+// unexpected layout can't slip under the gate. Every face, layer and depth
+// slice counts.
 export function textureBytes(image: Dimensions & { kind: ImageKind }): number {
-    const bytesPerPixel = image.kind === 'ktx2' ? 1 : 4;
+    const bytesPerPixel = image.bytesPerPixel ?? 4;
+    const slices = image.slices ?? 1;
     return Math.ceil(
-        image.width * image.height * bytesPerPixel * MIPMAP_FACTOR,
+        image.width * image.height * slices * bytesPerPixel * MIPMAP_FACTOR,
     );
 }
 
