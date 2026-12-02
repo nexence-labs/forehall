@@ -117,14 +117,14 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # Reads the pnpm version from package.json's packageManager field.
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: '22'
           cache: 'pnpm'
@@ -136,7 +136,7 @@ jobs:
       # re-checks the files that changed. Every run saves a fresh copy (the
       # key has the run id); restore-keys picks the newest.
       - name: Restore lint caches
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/lint-cache
           key: lint-cache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -201,7 +201,7 @@ jobs:
 
       - name: Mark this tree green
         if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ci-green-${{ steps.tree.outputs.tree }}
           path: ci-green.txt
