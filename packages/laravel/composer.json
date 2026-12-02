@@ -1,0 +1,66 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "forehall/laravel",
+    "description": "Rooms for Forehall apps: models, a policy and an Inertia room route for Laravel.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "laravel",
+        "inertia",
+        "3d",
+        "forehall"
+    ],
+    "homepage": "https://github.com/nexence-labs/forehall/tree/main/packages/laravel",
+    "support": {
+        "issues": "https://github.com/nexence-labs/forehall/issues",
+        "source": "https://github.com/nexence-labs/forehall"
+    },
+    "require": {
+        "php": "^8.4",
+        "illuminate/contracts": "^13.45",
+        "illuminate/database": "^13.45",
+        "illuminate/http": "^13.45",
+        "illuminate/routing": "^13.45",
+        "illuminate/support": "^13.45",
+        "illuminate/validation": "^13.45",
+        "inertiajs/inertia-laravel": "^3.8"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.15",
+        "laravel/pint": "^1.32",
+        "orchestra/testbench": "^11.3",
+        "pestphp/pest": "^5.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "Forehall\\Laravel\\": "src/",
+            "Forehall\\Laravel\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Forehall\\Laravel\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Forehall\\Laravel\\ForehallServiceProvider"
+            ]
+        }
+    },
+    "scripts": {
+        "format": "pint",
+        "lint": "pint --test",
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "test": "pest"
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
