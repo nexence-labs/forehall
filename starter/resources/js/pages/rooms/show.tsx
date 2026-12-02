@@ -1,6 +1,7 @@
 import { createDragTracker } from '@/lib/drag-tracker';
 import { getEcho } from '@/lib/echo';
-import { moveObject } from '@/lib/move-object';
+import { moveObject, type SavedMove } from '@/lib/move-object';
+import { createSaveQueue } from '@/lib/save-queue';
 import { show } from '@/routes/forehall/rooms';
 import {
     useRoomPresence,
@@ -243,6 +244,10 @@ function PresenceBar({
 }
 
 type Saved = { transform: Transform; revision: number };
+type Pending = {
+    transform: Transform;
+    socketId: () => string | undefined;
+};
 
 export default function ShowRoom({ room, objects }: Props) {
     const [query] = useState(readQuery);
@@ -314,6 +319,15 @@ export default function ShowRoom({ room, objects }: Props) {
         },
     });
 
+    // One save in flight per object, so the server numbers this browser's
+    // drags in the order they happened. The socket id is read when a save
+    // actually goes out.
+    const [saves] = useState(() =>
+        createSaveQueue<Pending, SavedMove>((id, pending) =>
+            moveObject(room.slug, id, pending.transform, pending.socketId()),
+        ),
+    );
+
     // Every load of the props (first visit or a resync) tells presence which
     // revisions this page holds.
     useEffect(() => {
@@ -379,8 +393,15 @@ export default function ShowRoom({ room, objects }: Props) {
             });
         };
 
-        moveObject(room.slug, id, ended.value, presence?.socketId())
+        saves
+            .save(id, {
+                transform: ended.value,
+                socketId: () => presence?.socketId(),
+            })
             .then((move) => {
+                if (move === null) {
+                    return; // A newer drag of this object replaced it.
+                }
                 if (
                     presence === null ||
                     presence.acceptMove({
