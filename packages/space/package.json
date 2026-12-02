@@ -1,0 +1,45 @@
+{
+    "$schema": "https://www.schemastore.org/package.json",
+    "name": "@forehall/space",
+    "version": "0.1.0-alpha.0",
+    "description": "The Forehall canvas: one React Three Fiber entry point with renderer policy and fallbacks.",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/nexence-labs/forehall.git",
+        "directory": "packages/space"
+    },
+    "homepage": "https://github.com/nexence-labs/forehall/tree/main/packages/space#readme",
+    "bugs": "https://github.com/nexence-labs/forehall/issues",
+    "keywords": [
+        "react-three-fiber",
+        "three",
+        "webgl",
+        "3d"
+    ],
+    "type": "module",
+    "sideEffects": false,
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        },
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "dist"
+    ],
+    "scripts": {
+        "build": "rm -rf dist && tsc -p tsconfig.build.json"
+    },
+    "peerDependencies": {
+        "@react-three/drei": "^10.7.0",
+        "@react-three/fiber": "^9.8.0",
+        "react": ">=19.0.0 <19.4.0",
+        "react-dom": ">=19.0.0 <19.4.0",
+        "three": "~0.187.0"
+    },
+    "publishConfig": {
+        "access": "public"
+    }
+}
