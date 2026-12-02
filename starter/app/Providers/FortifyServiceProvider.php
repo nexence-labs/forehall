@@ -56,6 +56,7 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::loginView(fn (Request $request) => Inertia::render('auth/login', [
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
             'canRegister' => Features::enabled(Features::registration()),
+            'canUsePasskeys' => Features::enabled(Features::passkeys()),
             'status' => $request->session()->get('status'),
         ]));
 
@@ -86,7 +87,9 @@ class FortifyServiceProvider extends ServiceProvider
         /* @end-chisel-2fa */
 
         /* @chisel-password-confirmation */
-        Fortify::confirmPasswordView(fn () => Inertia::render('auth/confirm-password'));
+        Fortify::confirmPasswordView(fn () => Inertia::render('auth/confirm-password', [
+            'canUsePasskeys' => Features::enabled(Features::passkeys()),
+        ]));
         /* @end-chisel-password-confirmation */
     }
 

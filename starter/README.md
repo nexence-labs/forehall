@@ -37,8 +37,13 @@ cp .env.example .env
 ./vendor/bin/sail artisan key:generate
 ./vendor/bin/sail artisan migrate --seed
 pnpm install
+pnpm --filter @forehall/space build
 pnpm dev
 ```
+
+The `@forehall/space` build step compiles the workspace copy of the 3D
+package, which the room page imports. Run it again after changing that
+package.
 
 Open http://localhost (set `APP_PORT` and `APP_URL` in `.env` to use another
 port), register, and you're in the room. Mail goes to the log
@@ -82,7 +87,7 @@ external fonts, Sentry off).
 composer test   # Pint, then Pest (SQLite in memory)
 composer lint   # Pint, fixing
 pnpm types      # TypeScript (run `pnpm wayfinder` first on a fresh checkout)
-pnpm build      # production assets
+pnpm build      # production assets (build @forehall/space first)
 ```
 
 Inside the monorepo, `composer.json` reaches `forehall/laravel` through a

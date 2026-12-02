@@ -20,19 +20,21 @@ type Props = {
     status?: string;
     canResetPassword: boolean;
     canRegister: boolean;
+    canUsePasskeys: boolean;
 };
 
 export default function Login({
     status,
     canResetPassword,
     canRegister,
+    canUsePasskeys,
 }: Props) {
     return (
         <>
             <Head title="Log in" />
 
             {/* @chisel-passkeys */}
-            <PasskeyVerify />
+            {canUsePasskeys ? <PasskeyVerify /> : null}
             {/* @end-chisel-passkeys */}
 
             <Form

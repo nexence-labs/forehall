@@ -13,21 +13,27 @@ import {
 import PasskeyVerify from '@/components/passkey-verify';
 /* @end-chisel-passkeys */
 
-export default function ConfirmPassword() {
+export default function ConfirmPassword({
+    canUsePasskeys,
+}: {
+    canUsePasskeys: boolean;
+}) {
     return (
         <>
             <Head title="Confirm password" />
 
             {/* @chisel-passkeys */}
-            <PasskeyVerify
-                routes={{
-                    options: confirmOptions(),
-                    submit: confirmStore(),
-                }}
-                label="Confirm with passkey"
-                loadingLabel="Confirming..."
-                separator="Or confirm with password"
-            />
+            {canUsePasskeys ? (
+                <PasskeyVerify
+                    routes={{
+                        options: confirmOptions(),
+                        submit: confirmStore(),
+                    }}
+                    label="Confirm with passkey"
+                    loadingLabel="Confirming..."
+                    separator="Or confirm with password"
+                />
+            ) : null}
             {/* @end-chisel-passkeys */}
 
             <Form {...store.form()} resetOnSuccess={['password']}>

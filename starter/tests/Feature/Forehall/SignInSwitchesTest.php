@@ -26,7 +26,7 @@ function bootWithEnv(array $env): void
 }
 
 afterEach(function () {
-    foreach (['FOREHALL_REGISTRATION', 'FOREHALL_EMAIL_VERIFICATION'] as $key) {
+    foreach (['FOREHALL_REGISTRATION', 'FOREHALL_EMAIL_VERIFICATION', 'FOREHALL_PASSKEYS'] as $key) {
         putenv($key);
         unset($_ENV[$key], $_SERVER[$key]);
     }
@@ -105,6 +105,20 @@ it('offers the verification link on the profile page only when the switch is on'
 
     $this->actingAs($user)->get(route('profile.edit'))
         ->assertInertia(fn ($page) => $page->where('mustVerifyEmail', true));
+});
+
+it('offers passkeys on the sign-in pages only when the switch is on', function () {
+    $this->get(route('login'))
+        ->assertInertia(fn ($page) => $page->where('canUsePasskeys', false));
+    $this->actingAs(User::factory()->create())->get(route('password.confirm'))
+        ->assertInertia(fn ($page) => $page->where('canUsePasskeys', false));
+
+    bootWithEnv(['FOREHALL_PASSKEYS' => 'true']);
+
+    $this->get(route('login'))
+        ->assertInertia(fn ($page) => $page->where('canUsePasskeys', true));
+    $this->actingAs(User::factory()->create())->get(route('password.confirm'))
+        ->assertInertia(fn ($page) => $page->where('canUsePasskeys', true));
 });
 
 it('throttles repeated failed sign-ins', function () {
