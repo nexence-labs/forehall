@@ -103,7 +103,6 @@ final readonly class Transform implements Arrayable, JsonSerializable
             $vector[] = (float) $number;
         }
 
-        /** @var Vector $vector */
         return $vector;
     }
 
