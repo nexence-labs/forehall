@@ -25,7 +25,11 @@ class ForehallServiceProvider extends ServiceProvider
                 __DIR__.'/../config/forehall.php' => config_path('forehall.php'),
             ], 'forehall-config');
 
-            $this->publishesMigrations([
+            // Published under the same file names, not re-dated as
+            // publishesMigrations() would: the migrator treats files with
+            // the same name as one migration, so the app's copy replaces the
+            // one loaded above instead of creating the tables a second time.
+            $this->publishes([
                 __DIR__.'/../database/migrations' => database_path('migrations'),
             ], 'forehall-migrations');
         }
