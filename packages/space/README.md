@@ -1,12 +1,85 @@
 # @forehall/space
 
-The Forehall canvas for React Three Fiber apps. It will be the one place an
-app's 3D scene is mounted, and it will hold the renderer policy (WebGL2 by
-default), quality tiers and the fallbacks for devices without WebGL or with
-reduced motion turned on.
+The Forehall canvas for React Three Fiber apps. `Space` is the one place an
+app mounts its 3D scene: it reads the device, picks a quality tier, renders
+with WebGL2, steps down a tier when frames run slow, and shows your HTML
+poster whenever 3D shouldn't or can't run.
 
-**Status:** `0.1.0-alpha.0`, not yet published. This package is a scaffold:
-the API lands in a later pull request.
+**Status:** `0.1.0-alpha.0`, not yet published. The API will change.
+
+## Usage
+
+```tsx
+import { Selectable, Space } from '@forehall/space';
+
+export function Showroom() {
+    return (
+        <Space
+            label="Product showroom"
+            poster={<img src="/showroom.jpg" alt="The showroom" />}
+        >
+            <ambientLight />
+            <Selectable id="chair">
+                <mesh>
+                    <boxGeometry />
+                    <meshStandardMaterial />
+                </mesh>
+            </Selectable>
+        </Space>
+    );
+}
+```
+
+App code never imports R3F's `Canvas`. Your scene's children are ordinary R3F
+elements and hooks (`useFrame`, `useThree`).
+
+## What it decides for you
+
+- **Poster or canvas.** The poster shows on the server, without WebGL2, with
+  software graphics, with reduced motion or data saver on, on a 2G or 3G
+  connection, when `motion="off"`, and if the canvas fails to start.
+  Turning reduced motion on mid-visit switches to the poster at once.
+- **Tier.** `high`, `standard` or `lite` from the device's GPU, cores, memory
+  and screen. Each tier caps the pixel ratio and frame rate
+  (`DEFAULT_TIER_SETTINGS`, or pass `tierSettings`). `motion="lite"` caps at
+  the lite tier.
+- **Slow frames.** When the 75th-percentile frame time runs 35% over budget
+  for about three seconds, it drops a tier, and after the last tier, shows the
+  poster.
+- **Renderer.** WebGL2 through the default `defaultRendererPolicy`. Pass
+  `policy` to decide differently. The decision's `backend` field is where
+  WebGPU will plug in.
+
+## Props
+
+| Prop           | Default        | What it does                                                |
+| -------------- | -------------- | ----------------------------------------------------------- |
+| `poster`       | (required)     | HTML shown whenever the canvas isn't                        |
+| `motion`       | `'full'`       | The visitor's choice: `full`, `lite` or `off`               |
+| `controls`     | `'orbit'`      | Orbit-and-click (drag to orbit, click to select), or `none` |
+| `camera`       | `[3,2,4]`, 50° | Starting position and field of view                         |
+| `devOverlay`   | `false`        | Shows tier, reason, draw calls, triangles and textures      |
+| `onDecision`   |                | Called with each canvas-or-poster decision                  |
+| `policy`       |                | Replaces the renderer policy                                |
+| `tierSettings` |                | Per-tier pixel ratio and frame rate caps                    |
+| `facts`        |                | Device facts to use instead of reading the browser          |
+| `label`        |                | Accessible name for the scene                               |
+
+`Selectable` makes its children selectable by click; `useSelection()` reads
+and sets the selection. Clicking empty space or pressing Escape clears it.
+The rest of the keyboard map (`KEYBOARD_MAP`) is named but not wired up yet.
+
+The dev overlay flags frames over the v0.1 budget: 40 draw calls and 100k
+triangles (`FRAME_BUDGET`).
+
+## Example
+
+```bash
+pnpm --filter @forehall/space example
+```
+
+It opens a spinning cube. Add `?webgl=off` to see the poster, or `?motion=lite`
+or `?motion=off` to try the Motion choices.
 
 ## Peer dependencies
 
