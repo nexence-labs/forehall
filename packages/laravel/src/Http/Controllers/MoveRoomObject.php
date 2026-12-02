@@ -66,8 +66,8 @@ class MoveRoomObject
 
     private function withinBounds(): Closure
     {
-        $maxPosition = (float) config('forehall.moves.max_position', 1000);
-        $maxScale = (float) config('forehall.moves.max_scale', 100);
+        $maxPosition = self::bound('forehall.moves.max_position', 1000.0);
+        $maxScale = self::bound('forehall.moves.max_scale', 100.0);
 
         return function (string $attribute, mixed $value, Closure $fail) use ($maxPosition, $maxScale): void {
             try {
@@ -92,6 +92,13 @@ class MoveRoomObject
                 }
             }
         };
+    }
+
+    private static function bound(string $key, float $default): float
+    {
+        $value = config($key, $default);
+
+        return is_int($value) || is_float($value) ? (float) $value : $default;
     }
 
     private function broadcast(ObjectMoved $event): void

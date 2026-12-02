@@ -135,6 +135,17 @@ it('keeps the bounds configurable', function () {
         ->assertUnprocessable();
 });
 
+it('falls back to the default bounds when the config is not a number', function () {
+    Event::fake([ObjectMoved::class]);
+    config(['forehall.moves.max_position' => 'far']);
+    $this->actingAs(User::make());
+
+    $this->putJson(moveUrl(cube()), ['transform' => ['position' => [999, 0, 0], 'rotation' => [0, 0, 0], 'scale' => [1, 1, 1]]])
+        ->assertOk();
+    $this->putJson(moveUrl(cube()), ['transform' => ['position' => [1001, 0, 0], 'rotation' => [0, 0, 0], 'scale' => [1, 1, 1]]])
+        ->assertUnprocessable();
+});
+
 it('refuses a guest', function () {
     Event::fake([ObjectMoved::class]);
     $object = cube();

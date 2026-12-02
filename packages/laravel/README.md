@@ -78,8 +78,8 @@ anyone the room policy lets `view` the room. Members see each other as:
 ```
 
 The `id` comes from the user's id and the app key, so it can't be read
-back. Email is never shared. Set `FOREHALL_PRESENCE_SHOW_NAMES=true` to add
-each user's `name`.
+back. Email is never shared. Set `forehall.presence.show_names` to `true` in
+your published config to add each user's `name`.
 
 Two things belong in your app:
 

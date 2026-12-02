@@ -32,7 +32,7 @@ return [
     */
     'presence' => [
         'enabled' => true,
-        'show_names' => (bool) env('FOREHALL_PRESENCE_SHOW_NAMES', false),
+        'show_names' => false,
     ],
 
     /*
