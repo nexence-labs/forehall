@@ -3,8 +3,14 @@
 Rooms for Forehall apps on Laravel: the models, a policy and an Inertia room
 route that a Forehall starter renders with `@forehall/space`.
 
-**Status:** alpha, not yet on Packagist. The API will change. For now it is
-used from inside the Forehall monorepo through a Composer path repository.
+**Status:** beta, starting with `0.1.0-beta.1`. The API will change before
+1.0.
+
+```bash
+composer require forehall/laravel:0.1.0-beta.1
+```
+
+Composer skips prereleases unless you name the version, as above.
 
 ## What it adds
 
@@ -21,9 +27,14 @@ used from inside the Forehall monorepo through a Composer path repository.
 - **A policy.** `RoomPolicy` lets anyone signed in into a room (`view`) and
   move its objects (`move`), and keeps guests out. In v0.1 every signed-in
   user shares the default room, so anyone who can register can move its
-  objects.
+  objects. **Before you add a room that isn't meant for everyone, replace
+  this policy** with `Gate::policy(Room::class, YourPolicy::class)`.
+  Otherwise every signed-in user can open that room, join its presence
+  channel and move its objects.
 - **A route.** `GET /rooms/{room}` (named `forehall.rooms.show`, behind
-  `web` and `auth`) renders the Inertia page `rooms/show` with these props:
+  `web`, `auth` and `verified`) renders the Inertia page `rooms/show` with
+  these props. `verified` only has an effect when your User requires email
+  verification:
 
     ```json
     {
@@ -43,7 +54,9 @@ used from inside the Forehall monorepo through a Composer path repository.
     }
     ```
 
-    The props never include users: not the viewer, and not anyone else.
+    The room's props include no other user's data. Your app may still share
+    the viewer's own account on the page (the starter does, through
+    Inertia's shared `auth.user`).
 
 - **Validation.** `Forehall\Laravel\Rules\ValidTransform` checks request input
   as a transform. Saving a model with a bad transform throws
@@ -77,9 +90,13 @@ anyone the room policy lets `view` the room. Members see each other as:
 { "id": "3f9c2a…", "label": "Guest 3F9C" }
 ```
 
-The `id` comes from the user's id and the app key, so it can't be read
-back. Email is never shared. Set `forehall.presence.show_names` to `true` in
-your published config to add each user's `name`.
+The `id` is a pseudonym: an HMAC of the user's id keyed with the app key.
+Other members can't turn it back into the user id, but the app's operator
+can link it to the account, so for them it's personal data, not anonymous.
+Today a person has the same id in every room, and changing `APP_KEY`
+changes every id. Email is never shared. Set `forehall.presence.show_names`
+to `true` in your published config to add each user's `name`, and tell your
+users if you do.
 
 Two things belong in your app:
 

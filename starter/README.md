@@ -4,9 +4,8 @@ A Laravel 13, Inertia 3 and React 19 app that signs you in and puts you in a
 3D room, rendered with [`@forehall/space`](../packages/space) and served by
 [`forehall/laravel`](../packages/laravel).
 
-**Status:** alpha. `composer create-project forehall/starter` is **not
-available yet**: until the beta, the starter only runs from inside the
-Forehall monorepo, where it uses the local packages.
+**Status:** beta, starting with `0.1.0-beta.1`. The APIs will change before
+1.0.
 
 ## What you get
 
@@ -32,29 +31,28 @@ Forehall monorepo, where it uses the local packages.
 
 ## Run it
 
-From a clean checkout of the monorepo, with Docker, PHP 8.4, Composer, Node
-22 and pnpm installed:
+You need Docker (for Sail), PHP 8.4, Composer, Node 22.18 or newer and
+pnpm 10.
 
 ```bash
-cd starter
-composer install
-cp .env.example .env
-php artisan key:generate
+composer create-project forehall/starter my-room 0.1.0-beta.1
+cd my-room
 php artisan forehall:reverb-keys
 ./vendor/bin/sail up -d
 ./vendor/bin/sail artisan migrate --seed
 pnpm install
-pnpm --filter @forehall/space --filter @forehall/presence build
 pnpm dev
 ```
+
+Composer skips prereleases unless you name the version, as above.
+`create-project` copies `.env.example` to `.env` and sets the app key.
 
 `forehall:reverb-keys` writes a new Reverb app id, key and secret into your
 `.env`; `.env.example` ships none. Run it before `sail up`, because the
 Reverb container reads them when it starts.
 
-The build step compiles the workspace copies of `@forehall/space` and
-`@forehall/presence`, which the room page imports. Run it again after
-changing either package.
+To work on the starter inside the Forehall monorepo instead, see
+[Development](#development).
 
 Open http://localhost (set `APP_PORT` and `APP_URL` in `.env` to use another
 port), register, and you're in the room. Mail goes to the log
@@ -105,6 +103,12 @@ users are seeded: the first account is the one you register. Anyone who can
 register can also move the shared cube; moves are limited to 120 a minute per
 user.
 
+Every signed-in user can enter every room: there is no room membership.
+Before you add a room that isn't meant for everyone, replace
+`forehall/laravel`'s `RoomPolicy` with your own
+(`Gate::policy(Room::class, ...)`). Otherwise every signed-in user can open
+that room, join its presence channel and move its objects.
+
 The room route, its middleware and the default room's name live in
 `config/forehall.php` once you publish it:
 `php artisan vendor:publish --tag=forehall-config`.
@@ -114,12 +118,35 @@ The room route, its middleware and the default room's name live in
 The starter stores each user's name, email address and a password hash. If
 you deploy it for other people, you are responsible for that data: add your
 own privacy notice and terms, and decide whether registration should be open.
-The starter sends nothing to third parties by default (no analytics, no
-external fonts, Sentry off).
+The starter has no privacy page of its own, on purpose: a placeholder would
+look finished without saying anything true about your deployment.
 
-Presence shows who is in a room right now. By default others see only an
-opaque id and a "Guest" label, never an email address, and nothing about
-presence is stored. If you turn on `FOREHALL_PRESENCE_SHOW_NAMES`, users'
+The starter sends nothing to third parties by default: no analytics, no
+external fonts, and Sentry is off while `SENTRY_LARAVEL_DSN` is blank.
+
+- **Sentry.** With `SENTRY_SEND_DEFAULT_PII=false`, the SDK doesn't attach
+  the user and IP address on its own, but URLs and stack traces can still
+  hold personal data. Sentry is a third party, usually outside South Africa:
+  don't turn it on without a written operator agreement and a check of
+  cross-border transfers (section 72 of POPIA, or your own law's
+  equivalent).
+- **Broadcaster.** Stay on self-hosted Reverb unless you have the same kind
+  of agreement. Switching to Pusher, Ably or another hosted service sends
+  presence and moves to that provider, which is an operator relationship and
+  usually a cross-border transfer. The starter doesn't come with those
+  agreements.
+- **Logs.** `.env.example` logs to one file that is never rotated. In
+  production, use `LOG_STACK=daily` with a short `LOG_DAILY_DAYS`, so logs
+  don't keep traces of people indefinitely.
+- **Deleting an account** removes the user's row and ends their session.
+  Server logs and backups can still hold traces of them for a while.
+
+Presence shows who is in a room right now; nothing about it is stored. By
+default others see each user as a participant id and a "Guest" label, never
+an email address. The id is a pseudonym: other users can't turn it back into
+an account, but you, as the operator, can, so treat it as personal data. A
+person currently has the same id in every room, and changing `APP_KEY`
+changes every id. If you turn on `FOREHALL_PRESENCE_SHOW_NAMES`, users'
 names are shown to everyone in the room: tell your users so.
 
 ## Development
@@ -128,14 +155,36 @@ names are shown to everyone in the room: tell your users so.
 composer test   # Pint, then Pest (SQLite in memory)
 composer lint   # Pint, fixing
 pnpm types      # TypeScript (run `pnpm wayfinder` first on a fresh checkout)
-pnpm build      # production assets (build @forehall/space first)
+pnpm build      # production assets
 ```
 
-Inside the monorepo, `composer.json` reaches `forehall/laravel` through a
-path repository and `package.json` uses `@forehall/space` and
-`@forehall/presence` from the workspace.
-Both are listed under `extra.forehall.monorepo-only` and
-`forehall.monorepoOnly`, so the release can swap them for published versions.
+### Inside the Forehall monorepo
+
+The starter is developed in
+[nexence-labs/forehall](https://github.com/nexence-labs/forehall), where it
+uses the local packages instead of the published ones: `composer.json`
+reaches `forehall/laravel` through a path repository, and `package.json`
+takes `@forehall/space` and `@forehall/presence` from the workspace. The
+release workflow swaps those for the released versions.
+
+From a clean checkout of the monorepo:
+
+```bash
+cd starter
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan forehall:reverb-keys
+./vendor/bin/sail up -d
+./vendor/bin/sail artisan migrate --seed
+pnpm install
+pnpm --filter @forehall/space --filter @forehall/presence build
+pnpm dev
+```
+
+The build step compiles the workspace copies of `@forehall/space` and
+`@forehall/presence`, which the room page imports. Run it again after
+changing either package.
 
 ## Licence
 

@@ -7,7 +7,12 @@ realtime server can't be reached it switches to **solo mode**: the room keeps
 working, moves still save over HTTP, and it reconnects quietly in the
 background.
 
-**Status:** alpha, not yet on npm. The API will change.
+**Status:** beta, starting with `0.1.0-beta.1`. The API will change before
+1.0.
+
+```bash
+npm install @forehall/presence@beta
+```
 
 It pairs with [`forehall/laravel`](https://github.com/nexence-labs/forehall/tree/main/packages/laravel), which provides the room's
 presence channel, the move endpoint and the `ObjectMoved` broadcast.
