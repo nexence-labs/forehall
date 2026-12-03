@@ -1,0 +1,523 @@
+name: release
+
+# One tag in this repo becomes a public Forehall release (spec #1721):
+#
+#   checks → gate → prepare → dry-install → publish-npm → mirrors
+#          → github-release → smoke
+#
+# - A `v*` tag push runs everything. Only Dhashin can push one (ruleset
+#   "release tags"), and publish-npm and mirrors each wait for his approval
+#   (environments `npm` and `release`).
+# - Run by hand (Actions → release → Run workflow):
+#   - dry-run: builds everything a release would publish and installs the
+#     starter from those local files, but writes nowhere public. No secrets,
+#     no approval, no id-token. Any branch.
+#   - rehearsal: publishes the npm packages at the version in package.json,
+#     through the real trusted-publishing path, and nothing else: no mirrors,
+#     no Release. From main only, and never under the `latest` dist-tag.
+# - On a PR that changes this workflow or scripts/release/, a dry run, once
+#   the PR has the `ready-for-ci` label (same gate as ci.yml).
+#
+# Every job after `gate` needs it, and `gate` fails unless the checks passed,
+# so a tag whose checks fail publishes nothing and pushes nothing. Nothing
+# here pushes to this repo's main (ruleset 28551225 forbids it).
+#
+# Every action is pinned to a full commit SHA (Dependabot keeps them fresh),
+# since jobs here can publish.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    types: [opened, labeled, synchronize, reopened]
+    branches: [main]
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/release/**'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry-run publishes nothing; rehearsal publishes the npm packages only (main only).'
+        type: choice
+        options: [dry-run, rehearsal]
+        default: dry-run
+      tag:
+        description: 'Dry run only: check the versions as if this tag were pushed (e.g. v0.1.0-beta.1). Leave empty for no tag.'
+        type: string
+        required: false
+      fail_checks:
+        description: 'Dry run only: fail the gate on purpose, to show that nothing after it runs.'
+        type: boolean
+        default: false
+
+# Never cancel a release halfway; a second run of the same ref waits.
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  setup:
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'ready-for-ci') ||
+      (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      tag: ${{ steps.mode.outputs.tag }}
+    steps:
+      - name: Decide what this run does
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_TAG: ${{ inputs.tag }}
+          FAIL_CHECKS: ${{ inputs.fail_checks }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            push) mode=release; tag=$REF_NAME ;;
+            workflow_dispatch) mode=$INPUT_MODE; tag=$INPUT_TAG ;;
+            *) mode=dry-run; tag= ;;
+          esac
+          if [[ "$mode" == rehearsal ]]; then
+            if [[ "$REF" != refs/heads/main ]]; then
+              echo "::error::A rehearsal runs from main only."
+              exit 1
+            fi
+            if [[ -n "$tag" || "$FAIL_CHECKS" == true ]]; then
+              echo "::error::The tag and fail_checks inputs are for dry runs only."
+              exit 1
+            fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Mode: $mode${tag:+, tag $tag}"
+
+  # The same checks as PR CI (spec R1). Not for a dry run: a PR's own CI run
+  # covers those, and a dry run publishes nothing.
+  checks:
+    needs: setup
+    if: needs.setup.outputs.mode != 'dry-run'
+    uses: ./.github/workflows/ci.yml
+    with:
+      release: true
+    permissions:
+      contents: read
+      actions: read
+
+  gate:
+    needs: [setup, checks]
+    if: ${{ !cancelled() && needs.setup.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Only go on if the checks passed
+        env:
+          MODE: ${{ needs.setup.outputs.mode }}
+          CHECKS: ${{ needs.checks.result }}
+          FAIL_CHECKS: ${{ inputs.fail_checks }}
+        run: |
+          if [[ "$FAIL_CHECKS" == true ]]; then
+            echo "::error::Failing on purpose (fail_checks): every job after this one is skipped, so nothing is built or published."
+            exit 1
+          fi
+          if [[ "$MODE" != dry-run && "$CHECKS" != success ]]; then
+            echo "::error::The checks did not pass ($CHECKS), so nothing is published or pushed."
+            exit 1
+          fi
+          echo "Mode $MODE: going on (checks: ${CHECKS})."
+
+  prepare:
+    needs: [setup, gate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      dist-tag: ${{ steps.plan.outputs.dist-tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm build
+
+      # Rewrites the dev links, packs both npm packages, builds both mirror
+      # trees, fails on any monorepo-only leftover or version mismatch, and
+      # prints exactly what would be published and pushed.
+      - name: Prepare the release
+        id: plan
+        env:
+          MODE: ${{ needs.setup.outputs.mode }}
+          TAG: ${{ needs.setup.outputs.tag }}
+        run: |
+          set -euo pipefail
+          node scripts/release/prepare.ts --out "$RUNNER_TEMP/release" ${TAG:+--tag "$TAG"} --ref "$GITHUB_SHA"
+          plan="$RUNNER_TEMP/release/plan.json"
+          dist_tag=$(jq -r .distTag "$plan")
+          if [[ "$MODE" == rehearsal && "$dist_tag" == latest ]]; then
+            echo "::error::A rehearsal publishes a prerelease only (e.g. 0.1.0-alpha.1), never under latest."
+            exit 1
+          fi
+          echo "version=$(jq -r .version "$plan")" >> "$GITHUB_OUTPUT"
+          echo "dist-tag=$dist_tag" >> "$GITHUB_OUTPUT"
+
+      # One tarball keeps file modes (artisan stays executable) and dotfiles,
+      # which a plain artifact upload would drop.
+      - name: Bundle the release files
+        run: tar -czf "$RUNNER_TEMP/release.tgz" -C "$RUNNER_TEMP" release
+
+      - name: Upload the release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release.tgz
+          retention-days: 7
+
+  # Installs the starter from the files above, not from Packagist or npm, and
+  # runs the smoke test on it. Proves the release installs before anything
+  # is published (spec R2).
+  dry-install:
+    needs: [setup, prepare]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    # Throwaway credentials for a container that lives for one job.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: forehall
+          POSTGRES_PASSWORD: forehall
+          POSTGRES_DB: smoke
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U forehall -d smoke"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: composer:v2
+
+      - name: Download the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}
+
+      - name: Install the starter from the release files
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          tar -xzf "$RUNNER_TEMP/release.tgz" -C "$RUNNER_TEMP"
+          release="$RUNNER_TEMP/release"
+          repo() { # path repository for one mirror tree, at the release version
+            printf '{"type":"path","url":"%s","options":{"symlink":false,"versions":{"%s":"%s"}}}' "$1" "$2" "$VERSION"
+          }
+          composer create-project forehall/starter "$RUNNER_TEMP/app" "$VERSION" \
+            --no-install --no-scripts --no-interaction \
+            --repository="$(repo "$release/mirrors/forehall-starter" forehall/starter)"
+          cd "$RUNNER_TEMP/app"
+          # Throwaway app only: forehall/laravel and the npm packages come
+          # from the release files instead of Packagist and npm.
+          composer config repositories.release-laravel "$(repo "$release/mirrors/forehall-laravel" forehall/laravel)"
+          composer install --no-interaction --no-progress
+          {
+            echo 'overrides:'
+            for pkg in space presence; do
+              echo "  '@forehall/$pkg': 'file:$release/npm/forehall-$pkg-$VERSION.tgz'"
+            done
+          } >> pnpm-workspace.yaml
+
+      - name: Smoke test
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: smoke
+          DB_USERNAME: forehall
+          DB_PASSWORD: forehall
+        run: scripts/release/smoke.sh "$RUNNER_TEMP/app"
+
+  # Trusted publishing (spec R3): npm checks this repo, release.yml and the
+  # `npm` environment against each package's trusted-publisher settings. No
+  # npm token exists anywhere. Already-published versions are skipped, so a
+  # re-run after a later failure is safe.
+  publish-npm:
+    needs: [setup, prepare, dry-install]
+    if: needs.setup.outputs.mode == 'release' || needs.setup.outputs.mode == 'rehearsal'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: Update npm
+        run: |
+          npm install --global npm@^11.5.1
+          npm --version
+
+      - name: Publish
+        env:
+          DIST_TAG: ${{ needs.prepare.outputs.dist-tag }}
+        run: |
+          set -euo pipefail
+          tar -xzf "$RUNNER_TEMP/release.tgz" -C "$RUNNER_TEMP"
+          release="$RUNNER_TEMP/release"
+          jq -c '.npm[]' "$release/plan.json" | while read -r pkg; do
+            name=$(jq -r .name <<< "$pkg")
+            version=$(jq -r .version <<< "$pkg")
+            tarball="$release/$(jq -r .tarball <<< "$pkg")"
+            if npm view "$name@$version" version > /dev/null 2>&1; then
+              echo "$name@$version is already on npm; skipping."
+              continue
+            fi
+            npm publish "$tarball" --access public --provenance --tag "$DIST_TAG"
+            echo "✓ Published $name@$version under $DIST_TAG."
+          done
+
+  # Spec R5: one snapshot commit and the tag on each mirror, with a one-hour
+  # token from the forehall-release app (installed on the two mirrors only).
+  mirrors:
+    needs: [setup, prepare, publish-npm]
+    if: needs.setup.outputs.mode == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - name: Get a token for the mirrors
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.MIRROR_APP_CLIENT_ID }}
+          private-key: ${{ secrets.MIRROR_APP_PRIVATE_KEY }}
+          owner: nexence-labs
+          repositories: forehall-laravel,forehall-starter
+          permission-contents: write
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}
+
+      - name: Push the mirrors
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          APP_SLUG: ${{ steps.token.outputs.app-slug }}
+          TAG: ${{ needs.setup.outputs.tag }}
+        run: |
+          set -euo pipefail
+          tar -xzf "$RUNNER_TEMP/release.tgz" -C "$RUNNER_TEMP"
+          release="$RUNNER_TEMP/release"
+          bot="${APP_SLUG}[bot]"
+          id=$(gh api "/users/$bot" --jq .id)
+          export GIT_AUTHOR_NAME="$bot" GIT_COMMITTER_NAME="$bot"
+          export GIT_AUTHOR_EMAIL="$id+$bot@users.noreply.github.com" GIT_COMMITTER_EMAIL="$id+$bot@users.noreply.github.com"
+          jq -c '.mirrors[]' "$release/plan.json" | while read -r mirror; do
+            scripts/release/push-mirror.sh \
+              "$release/$(jq -r .tree <<< "$mirror")" \
+              "$(jq -r .repo <<< "$mirror")" \
+              "$TAG" "$GITHUB_SHA"
+          done
+
+  github-release:
+    needs: [setup, prepare, mirrors]
+    if: needs.setup.outputs.mode == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # Creates the Release for the tag Dhashin pushed.
+    steps:
+      # No SLA or outcome promises, and no client-facing terms (#1574).
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.setup.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          DIST_TAG: ${{ needs.prepare.outputs.dist-tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "The Release for $TAG already exists; leaving it."
+            exit 0
+          fi
+          prerelease=()
+          stability=''
+          if [[ "$DIST_TAG" != latest ]]; then
+            prerelease=(--prerelease)
+            stability="
+
+          This is a prerelease. Composer skips prereleases unless you ask for the exact version, as above. npm installs it only by version or with the \`$DIST_TAG\` tag; \`latest\` is unchanged."
+          fi
+          notes="Forehall $VERSION.
+
+          **npm:** \`npm install @forehall/space@$VERSION @forehall/presence@$VERSION\`
+
+          **Composer:** \`composer create-project forehall/starter my-app $VERSION\` for the starter app, or \`composer require forehall/laravel:$VERSION\` in an existing Laravel app.$stability
+
+          The Composer packages are published from read-only mirrors: [forehall-laravel](https://github.com/nexence-labs/forehall-laravel) and [forehall-starter](https://github.com/nexence-labs/forehall-starter). Issues and pull requests go to this repository.
+
+          Forehall is MIT-licensed and provided as is, without warranty of any kind. See [LICENSE](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/LICENSE)."
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Forehall $VERSION" "${prerelease[@]}" --notes "$notes"
+
+  # Spec R6: installs what was actually published, on a clean runner, the
+  # way the README says, and checks it works.
+  smoke:
+    needs: [setup, prepare, github-release]
+    if: needs.setup.outputs.mode == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: forehall
+          POSTGRES_PASSWORD: forehall
+          POSTGRES_DB: smoke
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U forehall -d smoke"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: composer:v2
+
+      # npm is immediate. Packagist updates from the mirrors' webhooks, which
+      # can take a while, so this polls for up to 20 minutes and then fails
+      # with a clear message. It never retries a publish.
+      - name: Wait for npm and Packagist
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          DIST_TAG: ${{ needs.prepare.outputs.dist-tag }}
+        run: |
+          set -euo pipefail
+          for name in @forehall/space @forehall/presence; do
+            npm view "$name@$VERSION" version
+            tagged=$(npm view "$name" "dist-tags.$DIST_TAG")
+            [[ "$tagged" == "$VERSION" ]] || { echo "::error::$name's $DIST_TAG tag is $tagged, not $VERSION."; exit 1; }
+            if [[ "$DIST_TAG" != latest && "$(npm view "$name" dist-tags.latest)" == "$VERSION" ]]; then
+              echo "::error::$name's latest tag moved to the prerelease $VERSION."
+              exit 1
+            fi
+            echo "✓ $name@$VERSION is on npm under $DIST_TAG."
+          done
+          deadline=$((SECONDS + 1200))
+          for name in forehall/laravel forehall/starter; do
+            until curl -fsS "https://repo.packagist.org/p2/$name.json" \
+              | jq -e --arg name "$name" --arg v "$VERSION" '.packages[$name][] | select(.version == $v)' > /dev/null; do
+              if (( SECONDS > deadline )); then
+                echo "::error::Packagist doesn't have $name $VERSION after 20 minutes. Check the package page and its GitHub hook, press Update there, then re-run this job."
+                exit 1
+              fi
+              sleep 30
+            done
+            echo "✓ $name $VERSION is on Packagist."
+          done
+
+      - name: Install the published starter
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: composer create-project forehall/starter "$RUNNER_TEMP/app" "$VERSION" --no-interaction --no-progress
+
+      - name: Smoke test
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: smoke
+          DB_USERNAME: forehall
+          DB_PASSWORD: forehall
+        run: scripts/release/smoke.sh "$RUNNER_TEMP/app"
+
+      - name: What to do now
+        if: failure()
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          echo "::error::The published $VERSION failed its smoke test. npm versions can't be unpublished and tags never move, so fix forward: fix it in a PR, bump to the next prerelease (e.g. beta.2), and tag that. If Packagist was only slow, re-run this job."

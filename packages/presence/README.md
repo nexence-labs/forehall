@@ -9,7 +9,7 @@ background.
 
 **Status:** alpha, not yet on npm. The API will change.
 
-It pairs with [`forehall/laravel`](../laravel), which provides the room's
+It pairs with [`forehall/laravel`](https://github.com/nexence-labs/forehall/tree/main/packages/laravel), which provides the room's
 presence channel, the move endpoint and the `ObjectMoved` broadcast.
 
 ## Usage
