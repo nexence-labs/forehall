@@ -1,8 +1,12 @@
 import { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createFrameDriver } from './driver.js';
-import { readRendererStats, type RendererStats } from './stats.js';
+import {
+    createFrameTimes,
+    readRendererStats,
+    type RendererStats,
+} from './stats.js';
 
 // What runs inside the canvas: the frame driver, the default controls, the
 // stats probe for the dev overlay, and the app's own scene.
@@ -88,10 +92,12 @@ function OrbitPreset() {
 
 function StatsProbe({ onStats }: { onStats: (stats: RendererStats) => void }) {
     const lastReport = useRef(0);
+    const [frames] = useState(createFrameTimes);
 
     // Runs before the frame renders, so gl.info still holds the last
-    // frame's counts.
-    useFrame(({ gl, clock }) => {
+    // frame's counts. `delta` is the time since the last drawn frame.
+    useFrame(({ gl, clock }, delta) => {
+        frames.add(delta * 1000);
         const now = clock.elapsedTime;
 
         if (now - lastReport.current < 0.5) {
@@ -99,7 +105,7 @@ function StatsProbe({ onStats }: { onStats: (stats: RendererStats) => void }) {
         }
 
         lastReport.current = now;
-        onStats(readRendererStats(gl.info));
+        onStats({ ...readRendererStats(gl.info), frameP75Ms: frames.p75() });
     });
 
     return null;

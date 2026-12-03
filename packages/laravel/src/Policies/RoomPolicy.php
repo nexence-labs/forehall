@@ -7,8 +7,11 @@ use Illuminate\Contracts\Auth\Authenticatable;
 
 /**
  * Who may enter a room and who may move its objects. For v0.1 both are
- * anyone signed in: the default room is shared. This is the one place to
- * tighten them later.
+ * anyone signed in: the default room is shared.
+ *
+ * Before an app adds a room that isn't meant for everyone, it must replace
+ * this policy (Gate::policy(Room::class, ...)). Until then every signed-in
+ * user can open that room, join its presence channel and move its objects.
  */
 class RoomPolicy
 {

@@ -48,6 +48,8 @@ export {
 
 export {
     FRAME_BUDGET,
+    FRAME_WINDOW,
+    createFrameTimes,
     overFrameBudget,
     readRendererStats,
     type RendererInfo,

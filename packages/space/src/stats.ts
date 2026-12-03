@@ -8,7 +8,52 @@ export type RendererStats = {
     triangles: number;
     geometries: number;
     textures: number;
+    /**
+     * The 75th-percentile time between drawn frames over the last
+     * FRAME_WINDOW frames, in milliseconds; null until there are enough.
+     */
+    frameP75Ms?: number | null;
 };
+
+/** How many drawn frames the overlay's frame time looks back over. */
+export const FRAME_WINDOW = 120;
+
+// A gap longer than this is a paused tab or a debugger, not a slow frame.
+const MAX_FRAME_MS = 250;
+
+/** The 75th percentile, as the slow-frame check and the overlay read it. */
+export function p75(values: readonly number[]): number {
+    const sorted = [...values].sort((a, b) => a - b);
+
+    return sorted[Math.floor(sorted.length * 0.75)] ?? 0;
+}
+
+/**
+ * A rolling window of frame times for the dev overlay, so the frame-time
+ * budget can be read from the app instead of a DevTools trace.
+ */
+export function createFrameTimes(size = FRAME_WINDOW) {
+    let samples: number[] = [];
+
+    return {
+        add(frameMs: number) {
+            if (frameMs <= 0 || frameMs > MAX_FRAME_MS) {
+                return;
+            }
+            samples.push(frameMs);
+            if (samples.length > size) {
+                samples.shift();
+            }
+        },
+        /** Null until a quarter of the window is filled. */
+        p75(): number | null {
+            return samples.length < size / 4 ? null : p75(samples);
+        },
+        reset() {
+            samples = [];
+        },
+    };
+}
 
 /** The shape of three.js's WebGLRenderer.info that the overlay reads. */
 export type RendererInfo = {

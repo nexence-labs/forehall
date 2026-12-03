@@ -6,10 +6,15 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use RuntimeException;
 
 /**
- * How a user appears to others in a room: an opaque id and a label. The id
- * is derived from the user's id with the app key, so other participants
- * can't read or guess the real one. Email is never shared; the name only
- * when `forehall.presence.show_names` is on.
+ * How a user appears to others in a room: a pseudonymous id and a label.
+ *
+ * The id is an HMAC of the user's id keyed with the app key, so other
+ * participants can't turn it back into the user id. The app's operator can
+ * still link it to the account (they hold the key and the users table), so
+ * for them it is personal information, not anonymous data. Today the same
+ * person has the same id in every room, and changing APP_KEY changes every
+ * id. Email is never shared; the name only when
+ * `forehall.presence.show_names` is on.
  */
 final class Participant
 {
