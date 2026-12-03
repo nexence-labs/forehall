@@ -27,6 +27,26 @@ services:
       - sail
     depends_on:
       - pgsql
+  # Reverb, for presence and live moves. The app runs without it, in solo
+  # mode. Its host port is FORWARD_REVERB_PORT (8080 by default).
+  reverb:
+    build:
+      context: './vendor/laravel/sail/runtimes/8.4'
+      dockerfile: Dockerfile
+      args:
+        WWWGROUP: '${WWWGROUP}'
+    image: 'sail-8.4/app'
+    ports:
+      - '${FORWARD_REVERB_PORT:-8080}:8080'
+    environment:
+      WWWUSER: '${WWWUSER}'
+      LARAVEL_SAIL: 1
+      SUPERVISOR_PHP_COMMAND: '/usr/bin/php -d variables_order=EGPCS /var/www/html/artisan reverb:start --host=0.0.0.0 --port=8080'
+    volumes:
+      - '.:/var/www/html'
+      - '../packages/laravel:/var/www/packages/laravel'
+    networks:
+      - sail
   pgsql:
     image: 'postgres:18-alpine'
     ports:

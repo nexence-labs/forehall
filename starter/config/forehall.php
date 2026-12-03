@@ -13,6 +13,14 @@ return [
         'name' => 'forehall.rooms.show',
     ],
 
+    // Members of a room see each other's opaque id and a "Guest" label.
+    // FOREHALL_PRESENCE_SHOW_NAMES=true also shows each user's name to
+    // everyone in the room. Email is never shared.
+    'presence' => [
+        'enabled' => true,
+        'show_names' => (bool) env('FOREHALL_PRESENCE_SHOW_NAMES', false),
+    ],
+
     'inertia' => [
         'component' => 'rooms/show',
     ],

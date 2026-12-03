@@ -11,9 +11,11 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Throwable;
 
 class ForehallServiceProvider extends ServiceProvider
 {
@@ -62,7 +64,15 @@ class ForehallServiceProvider extends ServiceProvider
 
         // The app's broadcasting auth route (withBroadcasting) carries its
         // own middleware; give it the same as the room route.
-        Broadcast::channel(Room::PRESENCE_CHANNEL, RoomChannel::class);
+        try {
+            Broadcast::channel(Room::PRESENCE_CHANNEL, RoomChannel::class);
+        } catch (Throwable $exception) {
+            // A broadcaster that can't start (Reverb with no key yet, say)
+            // must not take the whole app down: rooms run solo meanwhile.
+            Log::warning('Forehall could not register the room presence channel; rooms run without presence.', [
+                'error' => $exception->getMessage(),
+            ]);
+        }
     }
 
     private function registerRoutes(): void

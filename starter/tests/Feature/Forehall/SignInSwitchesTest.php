@@ -3,27 +3,8 @@
 use App\Models\User;
 use Forehall\Laravel\DefaultRoom;
 use Illuminate\Auth\Notifications\VerifyEmail;
-use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
-
-/** Boots the app again with these .env values, the way a deploy would. */
-function bootWithEnv(array $env): void
-{
-    foreach ($env as $key => $value) {
-        putenv("{$key}={$value}");
-        $_ENV[$key] = $_SERVER[$key] = $value;
-    }
-
-    // Laravel's env reader lets .env overwrite variables it loaded itself
-    // earlier. A fresh reader leaves the values set above alone, as a real
-    // environment variable would be.
-    Env::disablePutenv();
-    Env::enablePutenv();
-
-    test()->refreshApplication();
-    test()->artisan('migrate');
-}
 
 afterEach(function () {
     foreach (['FOREHALL_REGISTRATION', 'FOREHALL_EMAIL_VERIFICATION', 'FOREHALL_PASSKEYS'] as $key) {

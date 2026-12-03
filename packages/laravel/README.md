@@ -90,6 +90,9 @@ Two things belong in your app:
   `withBroadcasting(..., ['middleware' => ['web', 'auth', 'verified']])` in
   `bootstrap/app.php`.
 
+If the broadcaster can't start (Reverb with no key yet, say), the package
+logs a warning and skips the channel, so the rest of the app keeps working.
+
 Presence shows who is in a room right now; nothing is stored. Whoever deploys
 an app built on this decides whether names are shown, and is responsible for
 telling their users.

@@ -11,6 +11,7 @@
         "wayfinder": "node -e \"process.env.FOREHALL_ALL_SIGN_IN_FEATURES='true'; require('child_process').execSync('php artisan wayfinder:generate --with-form', {stdio: 'inherit'})\""
     },
     "dependencies": {
+        "@forehall/presence": "workspace:*",
         "@forehall/space": "workspace:*",
         "@inertiajs/react": "^3.0.0",
         "@inertiajs/vite": "^3.0.0",
@@ -35,8 +36,10 @@
         "clsx": "^2.1.1",
         "concurrently": "^10.0.3",
         "input-otp": "^1.4.2",
+        "laravel-echo": "2.6.3",
         "laravel-vite-plugin": "^3.0.0",
         "lucide-react": "^0.475.0",
+        "pusher-js": "8.6.0",
         "react": "~19.3.1",
         "react-dom": "~19.3.1",
         "sonner": "^2.0.0",
@@ -60,6 +63,7 @@
     },
     "forehall": {
         "monorepoOnly": {
+            "dependencies.@forehall/presence": "workspace:* inside the monorepo. Set to the released version when the starter is released.",
             "dependencies.@forehall/space": "workspace:* inside the monorepo. Set to the released version when the starter is released."
         }
     }
