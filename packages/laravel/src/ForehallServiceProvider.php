@@ -82,7 +82,7 @@ class ForehallServiceProvider extends ServiceProvider
         }
 
         /** @var array<int, string> $middleware */
-        $middleware = config('forehall.routes.middleware', ['web', 'auth']);
+        $middleware = config('forehall.routes.middleware', ['web', 'auth', 'verified']);
         /** @var string $prefix */
         $prefix = config('forehall.routes.prefix', 'rooms');
         /** @var string $name */

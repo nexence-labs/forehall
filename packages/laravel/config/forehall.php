@@ -5,11 +5,14 @@ return [
     /*
     | The room route: GET {prefix}/{room}, where {room} is the room's slug.
     | Turn it off to register your own route to the ShowRoom controller.
+    | `verified` only has an effect when the app's User requires email
+    | verification (implements MustVerifyEmail); otherwise it lets everyone
+    | through. Give the app's broadcasting auth route the same middleware.
     */
     'routes' => [
         'enabled' => true,
         'prefix' => 'rooms',
-        'middleware' => ['web', 'auth'],
+        'middleware' => ['web', 'auth', 'verified'],
         'name' => 'forehall.rooms.show',
         // PUT {prefix}/{room}/objects/{object}: moves one object.
         'move_name' => 'forehall.rooms.objects.move',

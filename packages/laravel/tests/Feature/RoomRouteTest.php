@@ -65,3 +65,11 @@ it('never puts other users in the room props', function () {
 
     expect($other->id)->not->toBe($viewer->id);
 });
+
+it('puts verified on the room routes by default', function () {
+    // TestCase sets the middleware for every other test, so read the
+    // package's own default from its config file.
+    $defaults = require __DIR__.'/../../config/forehall.php';
+
+    expect($defaults['routes']['middleware'])->toBe(['web', 'auth', 'verified']);
+});

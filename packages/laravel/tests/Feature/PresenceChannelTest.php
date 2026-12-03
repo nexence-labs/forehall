@@ -93,3 +93,43 @@ class DenyingPolicy
         return false;
     }
 }
+
+it('refuses a room the app policy does not allow, even when the user may join another', function () {
+    DefaultRoom::ensure();
+    Room::query()->create(['slug' => 'other', 'name' => 'Other']);
+    Gate::policy(Room::class, DefaultRoomOnlyPolicy::class);
+
+    $this->actingAs(User::make());
+
+    joinRoom('default')->assertOk();
+    joinRoom('other')->assertForbidden();
+});
+
+it('gives a person the same participant id in every room today', function () {
+    // Documented in the README: ids aren't scoped per room yet, so someone
+    // in two rooms can be recognised across them.
+    DefaultRoom::ensure();
+    Room::query()->create(['slug' => 'other', 'name' => 'Other']);
+    $user = User::make();
+
+    $this->actingAs($user);
+
+    expect(channelData(joinRoom('other'))['user_id'])
+        ->toBe(channelData(joinRoom('default'))['user_id'])
+        ->toBe(Participant::id($user));
+});
+
+it('refuses to make participant ids without an app key', function () {
+    config(['app.key' => '']);
+
+    Participant::id(User::make());
+})->throws(RuntimeException::class, 'app key');
+
+/** An app that has made a private room: only the default room is open. */
+class DefaultRoomOnlyPolicy
+{
+    public function view(mixed $user, Room $room): bool
+    {
+        return $room->slug === 'default';
+    }
+}

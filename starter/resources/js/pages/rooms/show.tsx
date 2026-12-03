@@ -43,7 +43,8 @@ const FLOOR_HALF = 4.5;
 /**
  * Query options for checking the room by hand:
  *   ?webgl=off   behave as if the device has no WebGL2 (shows the poster)
- *   ?overlay=1   show the dev overlay: tier, draw calls and triangles
+ *   ?overlay=1   show the dev overlay: tier, draw calls, triangles and the
+ *                p75 frame time
  */
 function readQuery(): { facts?: DeviceFacts; overlay: boolean } {
     if (typeof window === 'undefined') {

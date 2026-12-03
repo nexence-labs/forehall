@@ -6,6 +6,8 @@
 // site-specific settings there (stage.json: storage key, scenes, particle
 // counts) are left out; an app passes its own settings as options instead.
 
+import { p75 } from './stats.js';
+
 /** What the visitor chose. */
 export type Motion = 'full' | 'lite' | 'off';
 
@@ -222,9 +224,7 @@ export function createFrameBudget(fps: number) {
 
             sinceCheck = 0;
 
-            const sorted = [...samples].sort((a, b) => a - b);
-            const p75 = sorted[Math.floor(sorted.length * 0.75)] ?? 0;
-            strikes = p75 > budget * 1.35 ? strikes + 1 : 0;
+            strikes = p75(samples) > budget * 1.35 ? strikes + 1 : 0;
 
             if (strikes >= 3) {
                 reset();

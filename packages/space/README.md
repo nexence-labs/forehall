@@ -58,7 +58,7 @@ elements and hooks (`useFrame`, `useThree`).
 | `motion`       | `'full'`       | The visitor's choice: `full`, `lite` or `off`               |
 | `controls`     | `'orbit'`      | Orbit-and-click (drag to orbit, click to select), or `none` |
 | `camera`       | `[3,2,4]`, 50° | Starting position and field of view                         |
-| `devOverlay`   | `false`        | Shows tier, reason, draw calls, triangles and textures      |
+| `devOverlay`   | `false`        | Shows tier, reason, renderer counts and frame time (p75)    |
 | `onDecision`   |                | Called with each canvas-or-poster decision                  |
 | `policy`       |                | Replaces the renderer policy                                |
 | `tierSettings` |                | Per-tier pixel ratio and frame rate caps                    |
@@ -70,7 +70,11 @@ and sets the selection. Clicking empty space or pressing Escape clears it.
 The rest of the keyboard map (`KEYBOARD_MAP`) is named but not wired up yet.
 
 The dev overlay flags frames over the v0.1 budget: 40 draw calls and 100k
-triangles (`FRAME_BUDGET`).
+triangles (`FRAME_BUDGET`). It also shows the 75th-percentile time between
+drawn frames over the last 120 frames, next to the tier's frame budget, so a
+frame-time check (with CPU throttling in DevTools, say) can be read straight
+from the page. Pauses longer than 250 ms, such as a hidden tab, aren't
+counted.
 
 ## Example
 
