@@ -490,7 +490,7 @@ jobs:
           deadline=$((SECONDS + 1200))
           for name in forehall/laravel forehall/starter; do
             until curl -fsS "https://repo.packagist.org/p2/$name.json" \
-              | jq -e --arg name "$name" --arg v "$VERSION" '.packages[$name][] | select(.version == $v)' > /dev/null; do
+              | jq -e --arg name "$name" --arg v "$VERSION" -f scripts/release/packagist-has-version.jq > /dev/null; do
               if (( SECONDS > deadline )); then
                 echo "::error::Packagist doesn't have $name $VERSION after 20 minutes. Check the package page and its GitHub hook, press Update there, then re-run this job."
                 exit 1
