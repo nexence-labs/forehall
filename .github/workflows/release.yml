@@ -22,6 +22,12 @@ name: release
 # so a tag whose checks fail publishes nothing and pushes nothing. Nothing
 # here pushes to this repo's main (ruleset 28551225 forbids it).
 #
+# Each job after `gate` says outright that the job before it must have
+# succeeded (`!cancelled() && needs.<previous>.result == 'success'`). The
+# default condition isn't enough: in a dry run `checks` is skipped on
+# purpose, and GitHub then skips every job downstream of it, even after
+# `gate` passes. release-workflow.test.ts checks this chain.
+#
 # Every action is pinned to a full commit SHA (Dependabot keeps them fresh),
 # since jobs here can publish.
 on:
@@ -134,6 +140,7 @@ jobs:
 
   prepare:
     needs: [setup, gate]
+    if: ${{ !cancelled() && needs.gate.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -199,6 +206,7 @@ jobs:
   # is published (spec R2).
   dry-install:
     needs: [setup, prepare]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -286,7 +294,9 @@ jobs:
   # re-run after a later failure is safe.
   publish-npm:
     needs: [setup, prepare, dry-install]
-    if: needs.setup.outputs.mode == 'release' || needs.setup.outputs.mode == 'rehearsal'
+    if: >-
+      !cancelled() && needs.dry-install.result == 'success' &&
+      (needs.setup.outputs.mode == 'release' || needs.setup.outputs.mode == 'rehearsal')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: npm
@@ -335,7 +345,9 @@ jobs:
   # token from the forehall-release app (installed on the two mirrors only).
   mirrors:
     needs: [setup, prepare, publish-npm]
-    if: needs.setup.outputs.mode == 'release'
+    if: >-
+      !cancelled() && needs.publish-npm.result == 'success' &&
+      needs.setup.outputs.mode == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release
@@ -385,7 +397,9 @@ jobs:
 
   github-release:
     needs: [setup, prepare, mirrors]
-    if: needs.setup.outputs.mode == 'release'
+    if: >-
+      !cancelled() && needs.mirrors.result == 'success' &&
+      needs.setup.outputs.mode == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -428,7 +442,9 @@ jobs:
   # way the README says, and checks it works.
   smoke:
     needs: [setup, prepare, github-release]
-    if: needs.setup.outputs.mode == 'release'
+    if: >-
+      !cancelled() && needs.github-release.result == 'success' &&
+      needs.setup.outputs.mode == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
