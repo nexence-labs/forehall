@@ -1,7 +1,7 @@
 import type { DragHandlers } from '@/components/room/room-canvas';
 import { RoomPoster } from '@/components/room/room-poster';
 import { createDragTracker } from '@/lib/drag-tracker';
-import { getEcho } from '@/lib/echo';
+import { loadEcho, reverbKey } from '@/lib/echo-loader';
 import { moveObject, type SavedMove } from '@/lib/move-object';
 import {
     createLoadGate,
@@ -155,7 +155,11 @@ type Pending = {
 
 export default function ShowRoom({ room, objects }: Props) {
     const [query] = useState(readQuery);
-    const [echo] = useState(getEcho);
+    // Echo (laravel-echo, pusher-js) loads with import() after the shell
+    // paints. Until it is in, presence counts as connecting, not offline.
+    const [echo, setEcho] =
+        useState<Awaited<ReturnType<typeof loadEcho>>>(null);
+    const [echoLoading, setEchoLoading] = useState(() => reverbKey() !== null);
     const [stage, setStage] = useState<Stage>(() => firstStage(query));
     // What the renderer policy chose once the 3D chunk is in. The controls
     // hint only makes sense while the canvas runs.
@@ -197,7 +201,22 @@ export default function ShowRoom({ room, objects }: Props) {
         [dropPreview],
     );
 
-    const { state, members, presence } = useRoomPresence({
+    useEffect(() => {
+        let live = true;
+
+        void loadEcho().then((loaded) => {
+            if (live) {
+                setEcho(loaded);
+                setEchoLoading(false);
+            }
+        });
+
+        return () => {
+            live = false;
+        };
+    }, []);
+
+    const presenceNow = useRoomPresence({
         echo,
         channel: `forehall.rooms.${room.slug}`,
         onMove: (move) =>
@@ -228,6 +247,8 @@ export default function ShowRoom({ room, objects }: Props) {
             router.reload({ only: ['objects'] });
         },
     });
+    const { members, presence } = presenceNow;
+    const state: PresenceState = echoLoading ? 'connecting' : presenceNow.state;
 
     // One save in flight per object, so the server numbers this browser's
     // drags in the order they happened. The socket id is read when a save

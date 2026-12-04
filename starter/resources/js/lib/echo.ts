@@ -1,14 +1,9 @@
+import { reverbKey } from '@/lib/echo-loader';
+import { xsrfToken } from '@/lib/xsrf';
 import Echo from 'laravel-echo';
 import Pusher, { type ChannelAuthorizationCallback } from 'pusher-js';
 
 let instance: Echo<'reverb'> | null | undefined;
-
-/** The XSRF-TOKEN cookie Laravel sets, for the X-XSRF-TOKEN header. */
-export function xsrfToken(): string {
-    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
-
-    return match ? decodeURIComponent(match[1]!) : '';
-}
 
 /**
  * Signs presence channel joins with the session cookie. Echo's own default
@@ -58,13 +53,9 @@ export function getEcho(): Echo<'reverb'> | null {
         return instance;
     }
 
-    const key = import.meta.env.VITE_REVERB_APP_KEY;
+    const key = reverbKey();
 
-    if (
-        typeof window === 'undefined' ||
-        typeof key !== 'string' ||
-        key === ''
-    ) {
+    if (key === null) {
         instance = null;
 
         return instance;
