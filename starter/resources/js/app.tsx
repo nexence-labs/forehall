@@ -1,12 +1,23 @@
-import { Toaster } from '@/components/ui/sonner';
-import { TooltipProvider } from '@/components/ui/tooltip';
 import { initializeTheme } from '@/hooks/use-appearance';
+import { listenForFlashToasts } from '@/hooks/use-flash-toast';
 import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { createInertiaApp } from '@inertiajs/react';
+import { lazy, Suspense } from 'react';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Forehall';
+
+// Everything imported above is in every page's first paint, and the room
+// page's shell has a budget (#1299: 150 KB gzipped, `pnpm size:room`). Keep
+// what a page doesn't need to paint behind import(): the toaster here, and
+// the sidebar's sheet, tooltips and user menu (see components/ui/sidebar.tsx
+// and components/nav-user.tsx).
+const Toaster = lazy(() =>
+    import('@/components/ui/sonner').then((m) => ({ default: m.Toaster })),
+);
+
+listenForFlashToasts();
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
@@ -25,10 +36,12 @@ void createInertiaApp({
     strictMode: true,
     withApp(app) {
         return (
-            <TooltipProvider delayDuration={0}>
+            <>
                 {app}
-                <Toaster />
-            </TooltipProvider>
+                <Suspense fallback={null}>
+                    <Toaster />
+                </Suspense>
+            </>
         );
     },
     progress: {

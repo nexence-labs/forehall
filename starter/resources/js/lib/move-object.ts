@@ -1,4 +1,4 @@
-import { xsrfToken } from '@/lib/echo';
+import { xsrfToken } from '@/lib/xsrf';
 import { move } from '@/routes/forehall/rooms/objects';
 import { parseTransform, type Transform } from '@forehall/presence';
 

@@ -197,7 +197,9 @@ function main(): number {
     console.log(
         line('  of which the page itself (not the app entry)', ownShell),
     );
-    console.log(line('Lazy 3D chunk', lazy));
+    console.log(
+        line('Lazy 3D chunk (and Echo, also loaded after paint)', lazy),
+    );
     console.log(
         line('Combined (was 1,544 KB / 434 KB in one piece)', combined),
     );
