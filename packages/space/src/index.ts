@@ -49,11 +49,15 @@ export {
 export {
     FRAME_BUDGET,
     FRAME_WINDOW,
+    WARMUP_MS,
     createFrameTimes,
+    estimateTextureBytes,
+    formatBytes,
     overFrameBudget,
     readRendererStats,
     type RendererInfo,
     type RendererStats,
+    type TextureSize,
 } from './stats.js';
 
 export type { ControlsPreset } from './scene.js';
