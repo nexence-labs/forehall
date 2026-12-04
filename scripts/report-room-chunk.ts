@@ -80,13 +80,24 @@ export type Split = {
     lazy: string[];
 };
 
-/** Splits a page into its shell and the chunks it loads with import(). */
-export function splitPage(manifest: Manifest, key: string): Split {
+/**
+ * Splits a page into its shell and the chunks it loads with import(). The
+ * import() calls of `sharedEntry` (the app entry, whose page glob imports
+ * every page) are not the page's own, so they are not followed.
+ */
+export function splitPage(
+    manifest: Manifest,
+    key: string,
+    sharedEntry?: string,
+): Split {
     const shellKeys = staticKeys(manifest, key);
+    const shared = new Set(
+        sharedEntry === undefined ? [] : staticKeys(manifest, sharedEntry),
+    );
     const shell = new Set(jsFiles(manifest, shellKeys));
     const lazy = new Set<string>();
 
-    for (const shellKey of shellKeys) {
+    for (const shellKey of shellKeys.filter((k) => !shared.has(k))) {
         for (const dynamic of manifest[shellKey]!.dynamicImports ?? []) {
             for (const file of chunkFiles(manifest, dynamic)) {
                 if (!shell.has(file)) {
@@ -172,20 +183,24 @@ function main(): number {
     }
 
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Manifest;
-    const split = splitPage(manifest, ROOM_PAGE);
+    const split = splitPage(manifest, ROOM_PAGE, APP_ENTRY);
     const shell = measure(buildDir, split.shell);
     const lazy = measure(buildDir, split.lazy);
     const combined = measure(buildDir, [...split.shell, ...split.lazy]);
-    const withApp = measure(buildDir, [
-        ...new Set([...chunkFiles(manifest, APP_ENTRY), ...split.shell]),
-    ]);
+    const appFiles = chunkFiles(manifest, APP_ENTRY);
+    const ownShell = measure(
+        buildDir,
+        split.shell.filter((file) => !appFiles.includes(file)),
+    );
 
     console.log(line('Room page shell', shell));
+    console.log(
+        line('  of which the page itself (not the app entry)', ownShell),
+    );
     console.log(line('Lazy 3D chunk', lazy));
     console.log(
         line('Combined (was 1,544 KB / 434 KB in one piece)', combined),
     );
-    console.log(line('Shell with the app entry', withApp));
 
     const posters = posterFiles(join(process.cwd(), POSTER_DIR));
     if (posters.length === 0) {

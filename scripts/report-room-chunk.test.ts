@@ -87,6 +87,26 @@ describe('report-room-chunk', () => {
         ]);
     });
 
+    it("does not follow the app entry's page glob", () => {
+        const withApp: Manifest = {
+            [ROOM_PAGE]: {
+                file: 'assets/show-a.js',
+                imports: ['resources/js/app.tsx'],
+                dynamicImports: ['_canvas.js'],
+            },
+            'resources/js/app.tsx': {
+                file: 'assets/app-b.js',
+                dynamicImports: [ROOM_PAGE, 'resources/js/pages/welcome.tsx'],
+            },
+            'resources/js/pages/welcome.tsx': { file: 'assets/welcome-c.js' },
+            '_canvas.js': { file: 'assets/canvas-d.js' },
+        };
+
+        expect(
+            splitPage(withApp, ROOM_PAGE, 'resources/js/app.tsx').lazy,
+        ).toEqual(['assets/canvas-d.js']);
+    });
+
     it('finds no lazy chunk for a page that loads everything up front', () => {
         expect(splitPage(manifest, ROOM_PAGE).lazy).toEqual([]);
     });
