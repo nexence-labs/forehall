@@ -1,6 +1,16 @@
+import type { DragHandlers } from '@/components/room/room-canvas';
+import { RoomPoster } from '@/components/room/room-poster';
 import { createDragTracker } from '@/lib/drag-tracker';
 import { getEcho } from '@/lib/echo';
 import { moveObject, type SavedMove } from '@/lib/move-object';
+import {
+    createLoadGate,
+    initialHold,
+    readGateFacts,
+    readRoomQuery,
+    type Hold,
+    type RoomQuery,
+} from '@/lib/room-gate';
 import { createSaveQueue } from '@/lib/save-queue';
 import { show } from '@/routes/forehall/rooms';
 import {
@@ -8,19 +18,24 @@ import {
     type Member,
     type PresenceState,
     type Transform,
-    type Vector,
 } from '@forehall/presence';
-import {
-    readDeviceFacts,
-    Selectable,
-    Space,
-    useSelection,
-    type DeviceFacts,
-} from '@forehall/space';
 import { Head, router } from '@inertiajs/react';
-import { useThree, type ThreeEvent } from '@react-three/fiber';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Plane, Vector3 } from 'three';
+import {
+    Component,
+    lazy,
+    Suspense,
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type ReactNode,
+} from 'react';
+
+// The room page is a light shell (presence, the poster, the object list)
+// that paints first. The 3D view (three.js, R3F, drei, @forehall/space) is
+// a separate chunk, loaded with import() once the shell is up. Keep it that
+// way: a static import of any of those here puts them back in the shell.
+const RoomCanvas = lazy(() => import('@/components/room/room-canvas'));
 
 type RoomObject = {
     id: number;
@@ -37,173 +52,61 @@ type Props = {
 /** How long another client's drag preview stays without an update. */
 const PREVIEW_TTL_MS = 3000;
 
-/** Dragging keeps objects on the floor grid (10 by 10, centred). */
-const FLOOR_HALF = 4.5;
-
 /**
  * Query options for checking the room by hand:
- *   ?webgl=off   behave as if the device has no WebGL2 (shows the poster)
- *   ?overlay=1   show the dev overlay: tier, draw calls, triangles and the
- *                p75 frame time
+ *   ?webgl=off   behave as if the device has no WebGL2 (poster, no 3D chunk)
+ *   ?savedata=1  behave as if Save-Data is on (poster, click to load)
+ *   ?overlay=1   show the dev overlay: tier, draw calls, triangles, texture
+ *                count and estimated GPU bytes, steady-state p75 frame time,
+ *                idle and selected
  */
-function readQuery(): { facts?: DeviceFacts; overlay: boolean } {
-    if (typeof window === 'undefined') {
-        return { overlay: false };
-    }
-
-    const params = new URLSearchParams(window.location.search);
-
-    return {
-        facts:
-            params.get('webgl') === 'off'
-                ? { ...readDeviceFacts(), webgl2: false }
-                : undefined,
-        overlay: params.get('overlay') === '1',
-    };
-}
-
-function formatVector([x, y, z]: Vector): string {
-    return [x, y, z].map((n) => Number(n.toFixed(2))).join(', ');
-}
-
-/** Shown instead of the canvas: the room as text, for every device. */
-function RoomPoster({
-    room,
-    objects,
-}: {
-    room: Props['room'];
-    objects: Array<{ id: number; name: string; transform: Transform }>;
-}) {
-    return (
-        <div className="flex h-full flex-col justify-center gap-3 p-6">
-            <h2 className="text-lg font-semibold">{room.name}</h2>
-            <p className="text-sm text-muted-foreground">
-                The 3D view isn&apos;t running on this device. Here is what is
-                in the room.
-            </p>
-            <ul className="list-disc pl-5 text-sm">
-                {objects.map((object) => (
-                    <li key={object.id}>
-                        {object.name}, at{' '}
-                        {formatVector(object.transform.position)}
-                    </li>
-                ))}
-            </ul>
-        </div>
+function readQuery(): RoomQuery {
+    return readRoomQuery(
+        typeof window === 'undefined' ? '' : window.location.search,
     );
 }
-
-function clampToFloor(n: number): number {
-    return Math.min(FLOOR_HALF, Math.max(-FLOOR_HALF, n));
-}
-
-type Drag = { plane: Plane; offset: Vector3; pointerId: number };
 
 /**
- * One object: click to select, drag to move it across the floor. Orbiting
- * pauses while dragging. Pointer events cover mouse, pen and touch.
+ * Where the 3D view is: waiting for the browser to be read, held on the
+ * poster (and why), loading (gated: the 5 s gate is running), or settled
+ * (first frame drawn, or the renderer policy chose the poster).
  */
-function RoomItem({
-    id,
-    name,
-    transform,
-    onDragStart,
-    onDrag,
-    onDrop,
-}: {
-    id: number;
-    name: string;
-    transform: Transform;
-    onDragStart: (id: number) => void;
-    onDrag: (id: number, transform: Transform) => void;
-    onDrop: (id: number) => void;
-}) {
-    const { selected } = useSelection();
-    const getState = useThree((state) => state.get);
-    const drag = useRef<Drag | null>(null);
-    const key = String(id);
-    const { position, rotation, scale } = transform;
+type Stage =
+    | { kind: 'pending' }
+    | { kind: 'held'; hold: Hold }
+    | { kind: 'loading'; gated: boolean }
+    | { kind: 'settled' };
 
-    const setOrbit = (enabled: boolean) => {
-        const controls = getState().controls as { enabled?: boolean } | null;
-        if (controls) {
-            controls.enabled = enabled;
-        }
-    };
+function firstStage(query: RoomQuery): Stage {
+    if (typeof window === 'undefined') {
+        return { kind: 'pending' };
+    }
 
-    const hit = (event: ThreeEvent<PointerEvent>, plane: Plane) =>
-        event.ray.intersectPlane(plane, new Vector3());
+    const hold = initialHold(readGateFacts(window, query));
 
-    const end = (event: ThreeEvent<PointerEvent>) => {
-        if (drag.current?.pointerId !== event.pointerId) {
-            return;
-        }
+    return hold === null
+        ? { kind: 'loading', gated: true }
+        : { kind: 'held', hold };
+}
 
-        drag.current = null;
-        setOrbit(true);
-        onDrop(id);
-    };
+/** Turns a 3D chunk that fails to download into the held poster. */
+class ChunkBoundary extends Component<
+    { children: ReactNode; onError: () => void },
+    { failed: boolean }
+> {
+    override state = { failed: false };
 
-    return (
-        <Selectable id={key}>
-            <mesh
-                name={name}
-                position={position}
-                rotation={rotation}
-                scale={scale}
-                onPointerDown={(event) => {
-                    event.stopPropagation();
-                    const plane = new Plane(
-                        new Vector3(0, 1, 0),
-                        -transform.position[1],
-                    );
-                    const start = hit(event, plane);
-                    if (start === null) {
-                        return;
-                    }
-                    (
-                        event.target as unknown as {
-                            setPointerCapture(id: number): void;
-                        }
-                    ).setPointerCapture(event.pointerId);
-                    drag.current = {
-                        plane,
-                        offset: new Vector3(...transform.position).sub(start),
-                        pointerId: event.pointerId,
-                    };
-                    setOrbit(false);
-                    onDragStart(id);
-                }}
-                onPointerMove={(event) => {
-                    const current = drag.current;
-                    if (current?.pointerId !== event.pointerId) {
-                        return;
-                    }
-                    const point = hit(event, current.plane);
-                    if (point === null) {
-                        return;
-                    }
-                    point.add(current.offset);
-                    onDrag(id, {
-                        position: [
-                            clampToFloor(point.x),
-                            transform.position[1],
-                            clampToFloor(point.z),
-                        ],
-                        rotation,
-                        scale,
-                    });
-                }}
-                onPointerUp={end}
-                onPointerCancel={end}
-            >
-                <boxGeometry args={[1, 1, 1]} />
-                <meshStandardMaterial
-                    color={selected === key ? '#d9a441' : '#8a8f98'}
-                />
-            </mesh>
-        </Selectable>
-    );
+    static getDerivedStateFromError() {
+        return { failed: true };
+    }
+
+    override componentDidCatch() {
+        this.props.onError();
+    }
+
+    override render() {
+        return this.state.failed ? null : this.props.children;
+    }
 }
 
 function PresenceBar({
@@ -253,8 +156,11 @@ type Pending = {
 export default function ShowRoom({ room, objects }: Props) {
     const [query] = useState(readQuery);
     const [echo] = useState(getEcho);
-    // The controls hint only makes sense while the 3D canvas runs.
-    const [showingCanvas, setShowingCanvas] = useState(false);
+    const [stage, setStage] = useState<Stage>(() => firstStage(query));
+    // What the renderer policy chose once the 3D chunk is in. The controls
+    // hint only makes sense while the canvas runs.
+    const [decided, setDecided] = useState<'canvas' | 'poster' | null>(null);
+    const gate = useRef<ReturnType<typeof createLoadGate> | null>(null);
     const [error, setError] = useState<string | null>(null);
 
     // What is shown for each object, most specific first: this browser's
@@ -334,6 +240,48 @@ export default function ShowRoom({ room, objects }: Props) {
     useEffect(() => {
         presence?.seed(objects);
     }, [presence, objects]);
+
+    // The 5 s gate: from starting the 3D chunk until its first frame. On a
+    // timeout the poster stays, with a button; it never retries by itself.
+    useEffect(() => {
+        if (stage.kind !== 'loading' || !stage.gated) {
+            return;
+        }
+
+        const current = createLoadGate(() =>
+            setStage({ kind: 'held', hold: 'timeout' }),
+        );
+        gate.current = current;
+        current.start();
+
+        return () => {
+            current.cancel();
+            gate.current = null;
+        };
+    }, [stage]);
+
+    const onReady = useCallback(() => {
+        gate.current?.settle();
+        setStage({ kind: 'settled' });
+    }, []);
+
+    const onDecision = useCallback((decision: { kind: string }) => {
+        const kind = decision.kind === 'canvas' ? 'canvas' : 'poster';
+        setDecided(kind);
+        if (kind === 'poster') {
+            // The policy chose the poster (reduced motion, Motion off, or
+            // the canvas failed): settled, nothing more to wait for.
+            gate.current?.settle();
+            setStage((current) =>
+                current.kind === 'loading' ? { kind: 'settled' } : current,
+            );
+        }
+    }, []);
+
+    const onChunkError = useCallback(
+        () => setStage({ kind: 'held', hold: 'failed' }),
+        [],
+    );
 
     useEffect(() => {
         const timers = previewTimers.current;
@@ -428,46 +376,55 @@ export default function ShowRoom({ room, objects }: Props) {
             .finally(clear);
     };
 
+    const handlers: DragHandlers = { onDragStart, onDrag, onDrop };
+
+    const loadNow = () => {
+        if (stage.kind === 'held' && stage.hold === 'failed') {
+            window.location.reload();
+            return;
+        }
+        // The visitor asked for it: no gate this time.
+        setStage({ kind: 'loading', gated: false });
+    };
+
+    const poster = (hold: Hold | null) => (
+        <RoomPoster
+            name={room.name}
+            objects={shown}
+            hold={hold}
+            onLoad={loadNow}
+        />
+    );
+
     return (
         <>
             <Head title={room.name} />
             <div className="flex h-full flex-1 flex-col gap-4 p-4">
                 <PresenceBar state={state} members={members} error={error} />
                 <div className="relative h-[70vh] min-h-80 overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                    <Space
-                        label={`${room.name}, a 3D room`}
-                        poster={<RoomPoster room={room} objects={shown} />}
-                        facts={query.facts}
-                        devOverlay={query.overlay}
-                        onDecision={(decision) =>
-                            setShowingCanvas(decision.kind === 'canvas')
-                        }
-                    >
-                        <ambientLight intensity={0.6} />
-                        <directionalLight
-                            position={[4, 6, 3]}
-                            intensity={1.2}
-                        />
-                        {/* The floor sits half a unit down, so a unit cube
-                            at the origin rests on it. */}
-                        <gridHelper
-                            args={[10, 10, '#9ca3af', '#d1d5db']}
-                            position={[0, -0.5, 0]}
-                        />
-                        {shown.map((object) => (
-                            <RoomItem
-                                key={object.id}
-                                id={object.id}
-                                name={object.name}
-                                transform={object.transform}
-                                onDragStart={onDragStart}
-                                onDrag={onDrag}
-                                onDrop={onDrop}
-                            />
-                        ))}
-                    </Space>
+                    {stage.kind === 'loading' || stage.kind === 'settled' ? (
+                        <ChunkBoundary onError={onChunkError}>
+                            <Suspense fallback={poster(null)}>
+                                <RoomCanvas
+                                    label={`${room.name}, a 3D room`}
+                                    poster={poster(
+                                        decided === 'poster'
+                                            ? 'no-webgl'
+                                            : null,
+                                    )}
+                                    objects={shown}
+                                    overlay={query.overlay}
+                                    onDecision={onDecision}
+                                    onReady={onReady}
+                                    {...handlers}
+                                />
+                            </Suspense>
+                        </ChunkBoundary>
+                    ) : (
+                        poster(stage.kind === 'held' ? stage.hold : null)
+                    )}
                 </div>
-                {showingCanvas ? (
+                {stage.kind === 'settled' && decided === 'canvas' ? (
                     <p className="text-sm text-muted-foreground">
                         Drag the cube to move it; everyone in the room sees the
                         move. Drag empty space to look around. Click an object

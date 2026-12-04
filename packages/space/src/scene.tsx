@@ -2,11 +2,15 @@ import { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createFrameDriver } from './driver.js';
+import { useSelection } from './selection.js';
 import {
     createFrameTimes,
+    FRAME_WINDOW,
     readRendererStats,
+    WARMUP_MS,
     type RendererStats,
 } from './stats.js';
+import { sceneTextureBytes, type ObjectLike } from './textures.js';
 
 // What runs inside the canvas: the frame driver, the default controls, the
 // stats probe for the dev overlay, and the app's own scene.
@@ -19,8 +23,13 @@ export type SpaceSceneProps = {
     controls: ControlsPreset;
     /** Called when frames run too slow for the current tier. */
     onSlow?: () => void;
-    /** Called about twice a second with renderer numbers (dev overlay). */
-    onStats?: (stats: RendererStats) => void;
+    /**
+     * Called about twice a second with renderer numbers (dev overlay), and
+     * the id selected while they were measured (null when idle).
+     */
+    onStats?: (stats: RendererStats, selected: string | null) => void;
+    /** Called once, when the first frame is drawn. */
+    onReady?: () => void;
 };
 
 export function SpaceScene({
@@ -29,10 +38,12 @@ export function SpaceScene({
     controls,
     onSlow,
     onStats,
+    onReady,
 }: SpaceSceneProps) {
     return (
         <>
             <FrameDriver fps={fps} onSlow={onSlow} />
+            {onReady ? <FirstFrame onReady={onReady} /> : null}
             {onStats ? <StatsProbe onStats={onStats} /> : null}
             {controls === 'orbit' ? <OrbitPreset /> : null}
             {children}
@@ -90,13 +101,39 @@ function OrbitPreset() {
     );
 }
 
-function StatsProbe({ onStats }: { onStats: (stats: RendererStats) => void }) {
+/** Tells the Space its canvas is drawing, so the poster can go. */
+function FirstFrame({ onReady }: { onReady: () => void }) {
+    const done = useRef(false);
+
+    useFrame(() => {
+        if (!done.current) {
+            done.current = true;
+            onReady();
+        }
+    });
+
+    return null;
+}
+
+function StatsProbe({
+    onStats,
+}: {
+    onStats: (stats: RendererStats, selected: string | null) => void;
+}) {
+    const { selected } = useSelection();
     const lastReport = useRef(0);
-    const [frames] = useState(createFrameTimes);
+    // Steady state only: the first WARMUP_MS of frames are skipped.
+    const [frames] = useState(() => createFrameTimes(FRAME_WINDOW, WARMUP_MS));
+
+    // Idle and selected numbers are measured apart, so a new selection
+    // starts a new frame window.
+    useEffect(() => {
+        frames.reset();
+    }, [frames, selected]);
 
     // Runs before the frame renders, so gl.info still holds the last
     // frame's counts. `delta` is the time since the last drawn frame.
-    useFrame(({ gl, clock }, delta) => {
+    useFrame(({ gl, clock, scene }, delta) => {
         frames.add(delta * 1000);
         const now = clock.elapsedTime;
 
@@ -105,7 +142,14 @@ function StatsProbe({ onStats }: { onStats: (stats: RendererStats) => void }) {
         }
 
         lastReport.current = now;
-        onStats({ ...readRendererStats(gl.info), frameP75Ms: frames.p75() });
+        onStats(
+            {
+                ...readRendererStats(gl.info),
+                frameP75Ms: frames.p75(),
+                textureBytes: sceneTextureBytes(scene as unknown as ObjectLike),
+            },
+            selected,
+        );
     });
 
     return null;

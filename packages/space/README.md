@@ -44,6 +44,11 @@ elements and hooks (`useFrame`, `useThree`).
   software graphics, with reduced motion or data saver on, on a 2G or 3G
   connection, when `motion="off"`, and if the canvas fails to start.
   Turning reduced motion on mid-visit switches to the poster at once.
+- **Poster as loading shell.** When the canvas runs, the poster stays over it
+  until the first frame is drawn, so the page never shows an empty box while
+  WebGL starts. `onReady` fires at that point. To keep three.js out of a
+  page's first load, import the component that renders `Space` with
+  `import()` and show the same poster while it loads.
 - **Tier.** `high`, `standard` or `lite` from the device's GPU, cores, memory
   and screen. Each tier caps the pixel ratio and frame rate
   (`DEFAULT_TIER_SETTINGS`, or pass `tierSettings`). `motion="lite"` caps at
@@ -59,12 +64,13 @@ elements and hooks (`useFrame`, `useThree`).
 
 | Prop           | Default        | What it does                                                |
 | -------------- | -------------- | ----------------------------------------------------------- |
-| `poster`       | (required)     | HTML shown whenever the canvas isn't                        |
+| `poster`       | (required)     | HTML shown whenever the canvas isn't, and while it starts   |
 | `motion`       | `'full'`       | The visitor's choice: `full`, `lite` or `off`               |
 | `controls`     | `'orbit'`      | Orbit-and-click (drag to orbit, click to select), or `none` |
 | `camera`       | `[3,2,4]`, 50° | Starting position and field of view                         |
 | `devOverlay`   | `false`        | Shows tier, reason, renderer counts and frame time (p75)    |
 | `onDecision`   |                | Called with each canvas-or-poster decision                  |
+| `onReady`      |                | Called once the canvas has drawn its first frame            |
 | `policy`       |                | Replaces the renderer policy                                |
 | `tierSettings` |                | Per-tier pixel ratio and frame rate caps                    |
 | `facts`        |                | Device facts to use instead of reading the browser          |
@@ -79,7 +85,12 @@ triangles (`FRAME_BUDGET`). It also shows the 75th-percentile time between
 drawn frames over the last 120 frames, next to the tier's frame budget, so a
 frame-time check (with CPU throttling in DevTools, say) can be read straight
 from the page. Pauses longer than 250 ms, such as a hidden tab, aren't
-counted.
+counted, and neither are the first two seconds of drawing (`WARMUP_MS`:
+shader compiles and first uploads), so the p75 is steady state only. Next to
+the texture count it shows the textures' estimated GPU memory, for the 32 MB
+texture budget: CI's size check sees texture files only, not textures made at
+runtime. While an object is selected, the overlay shows the idle numbers and
+the selected ones as two rows, so both can be recorded.
 
 ## Example
 

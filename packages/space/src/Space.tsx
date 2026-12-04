@@ -4,6 +4,7 @@ import {
     useCallback,
     useEffect,
     useMemo,
+    useRef,
     useState,
     useSyncExternalStore,
     type CSSProperties,
@@ -13,7 +14,7 @@ import {
 } from 'react';
 import { readDeviceFacts } from './device.js';
 import { keyboardAction } from './keyboard.js';
-import { DevOverlay } from './overlay.js';
+import { DevOverlay, type OverlayStats } from './overlay.js';
 import {
     defaultRendererPolicy,
     type RendererDecision,
@@ -41,7 +42,8 @@ export type SpaceProps = {
     /**
      * HTML shown instead of the canvas: on the server, before the device is
      * read, without WebGL2, with reduced motion, when Motion is off, or if
-     * the canvas fails to start.
+     * the canvas fails to start. It is also the loading shell: it stays over
+     * the canvas until the canvas has drawn its first frame.
      */
     poster: ReactNode;
     /** The visitor's Motion choice. Default `full`. */
@@ -59,6 +61,11 @@ export type SpaceProps = {
     devOverlay?: boolean;
     /** Called whenever the policy decides (start, slow-frame drops). */
     onDecision?: (decision: RendererDecision) => void;
+    /**
+     * Called once the canvas has drawn its first frame: the scene is on
+     * screen and the controls work. Not called when the poster is shown.
+     */
+    onReady?: () => void;
     /** Accessible name for the scene. */
     label?: string;
     className?: string;
@@ -157,6 +164,7 @@ function SpaceRoot({
     camera,
     devOverlay = false,
     onDecision,
+    onReady,
     label,
     className,
     style,
@@ -165,7 +173,33 @@ function SpaceRoot({
     const facts = useDeviceFacts(givenFacts);
     const [capable, setCapable] = useState<Tier | undefined>(undefined);
     const [failed, setFailed] = useState(false);
-    const [stats, setStats] = useState<RendererStats | null>(null);
+    const [ready, setReady] = useState(false);
+    const [stats, setStats] = useState<OverlayStats>(noStats);
+    const onReadyRef = useRef(onReady);
+
+    useEffect(() => {
+        onReadyRef.current = onReady;
+    }, [onReady]);
+
+    const markReady = useCallback(() => {
+        setReady(true);
+        onReadyRef.current?.();
+    }, []);
+
+    // Idle numbers are kept while an object is selected; clearing the
+    // selection drops the selected row.
+    const onStats = useCallback(
+        (next: RendererStats, selected: string | null) =>
+            setStats((current) =>
+                selected === null
+                    ? { idle: next, selected: null }
+                    : {
+                          idle: current.idle,
+                          selected: { id: selected, stats: next },
+                      },
+            ),
+        [],
+    );
 
     const decision = useMemo<RendererDecision | null>(() => {
         if (!facts) {
@@ -238,13 +272,26 @@ function SpaceRoot({
                             fps={canvas.settings.fps}
                             controls={controls}
                             onSlow={onSlow}
-                            onStats={devOverlay ? setStats : undefined}
+                            onStats={devOverlay ? onStats : undefined}
+                            onReady={markReady}
                         >
                             {children}
                         </SpaceScene>
                     </Canvas>
                 </CanvasBoundary>
-            ) : (
+            ) : null}
+            {canvas && !ready ? (
+                // The loading shell: the poster stays over the canvas while
+                // WebGL starts and the scene builds.
+                <div
+                    data-forehall-poster=""
+                    data-loading=""
+                    style={{ position: 'absolute', inset: 0 }}
+                >
+                    {poster}
+                </div>
+            ) : null}
+            {canvas ? null : (
                 <div
                     data-forehall-poster=""
                     style={{ width: '100%', height: '100%' }}
@@ -253,11 +300,16 @@ function SpaceRoot({
                 </div>
             )}
             {devOverlay ? (
-                <DevOverlay decision={decision} stats={canvas ? stats : null} />
+                <DevOverlay
+                    decision={decision}
+                    stats={canvas && ready ? stats : null}
+                />
             ) : null}
         </div>
     );
 }
+
+const noStats: OverlayStats = { idle: null, selected: null };
 
 /** Turns a canvas that can't start (no context, lost GPU) into the poster. */
 class CanvasBoundary extends Component<
