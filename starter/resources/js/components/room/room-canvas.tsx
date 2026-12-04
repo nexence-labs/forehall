@@ -1,5 +1,7 @@
+import { withSaveDataConsent } from '@/lib/save-data-consent';
 import type { Transform } from '@forehall/presence';
 import {
+    defaultRendererPolicy,
     Selectable,
     Space,
     useSelection,
@@ -14,6 +16,9 @@ import type { PosterObject } from './room-poster';
 // R3F, drei, @forehall/space), is the lazy chunk: the room page imports it
 // with import(), after its shell has painted. Nothing outside the 3D view
 // may import it statically, or three.js lands back in the shell.
+
+/** The default policy, except that Save-Data doesn't hold the poster. */
+const saveDataConsentPolicy = withSaveDataConsent(defaultRendererPolicy);
 
 /** Dragging keeps objects on the floor grid (10 by 10, centred). */
 const FLOOR_HALF = 4.5;
@@ -136,6 +141,11 @@ export type RoomCanvasProps = DragHandlers & {
     poster: ReactNode;
     objects: PosterObject[];
     overlay: boolean;
+    /**
+     * The visitor clicked "Load the 3D view": Save-Data no longer holds the
+     * poster. Other checks still apply.
+     */
+    consented: boolean;
     onDecision: (decision: RendererDecision) => void;
     /** The first frame is drawn: the room is visible and orbit works. */
     onReady: () => void;
@@ -146,6 +156,7 @@ export default function RoomCanvas({
     poster,
     objects,
     overlay,
+    consented,
     onDecision,
     onReady,
     onDragStart,
@@ -157,6 +168,7 @@ export default function RoomCanvas({
             label={label}
             poster={poster}
             devOverlay={overlay}
+            policy={consented ? saveDataConsentPolicy : undefined}
             onDecision={onDecision}
             onReady={onReady}
         >

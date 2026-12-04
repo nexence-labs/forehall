@@ -160,6 +160,9 @@ export default function ShowRoom({ room, objects }: Props) {
     // What the renderer policy chose once the 3D chunk is in. The controls
     // hint only makes sense while the canvas runs.
     const [decided, setDecided] = useState<'canvas' | 'poster' | null>(null);
+    // Set by the "Load the 3D view" button: the visitor chose the 3D view,
+    // so Save-Data no longer holds it back (in this page or in Space).
+    const [consented, setConsented] = useState(false);
     const gate = useRef<ReturnType<typeof createLoadGate> | null>(null);
     const [error, setError] = useState<string | null>(null);
 
@@ -383,7 +386,9 @@ export default function ShowRoom({ room, objects }: Props) {
             window.location.reload();
             return;
         }
-        // The visitor asked for it: no gate this time.
+        // The visitor asked for it: no gate this time, and Save-Data no
+        // longer counts against the canvas.
+        setConsented(true);
         setStage({ kind: 'loading', gated: false });
     };
 
@@ -414,6 +419,7 @@ export default function ShowRoom({ room, objects }: Props) {
                                     )}
                                     objects={shown}
                                     overlay={query.overlay}
+                                    consented={consented}
                                     onDecision={onDecision}
                                     onReady={onReady}
                                     {...handlers}
