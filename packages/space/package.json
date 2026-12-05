@@ -1,7 +1,7 @@
 {
     "$schema": "https://www.schemastore.org/package.json",
     "name": "@forehall/space",
-    "version": "0.1.0-alpha.1",
+    "version": "0.1.0-beta.1",
     "description": "The Forehall canvas: one React Three Fiber entry point with renderer policy and fallbacks.",
     "license": "MIT",
     "repository": {
