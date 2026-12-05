@@ -454,9 +454,9 @@ export default function ShowRoom({ room, objects }: Props) {
                 {stage.kind === 'settled' && decided === 'canvas' ? (
                     <p className="text-sm text-muted-foreground">
                         Drag the vessel or its plinth to move it; everyone in
-                        the room sees the move. Drag empty space to look
-                        around. Click an object to select it; click empty
-                        space or press Escape to clear.
+                        the room sees the move. Drag empty space to look around.
+                        Click an object to select it; click empty space or press
+                        Escape to clear.
                     </p>
                 ) : null}
             </div>

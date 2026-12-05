@@ -62,7 +62,7 @@ it('never puts other users in the room props', function () {
 
     $response->assertInertia(fn (Assert $page) => $page
         ->has('room', fn (Assert $room) => $room->hasAll(['slug', 'name']))
-        ->has('objects.0', fn (Assert $object) => $object->hasAll(['id', 'name', 'transform', 'revision'])));
+        ->has('objects.0', fn (Assert $object) => $object->hasAll(['id', 'name', 'transform', 'colour', 'revision'])));
 
     expect($other->id)->not->toBe($viewer->id);
 });
