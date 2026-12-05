@@ -93,6 +93,7 @@ function setup(overrides: Partial<RoomPresenceOptions> = {}) {
         states: [] as string[],
         members: [] as unknown[][],
         moves: [] as unknown[],
+        colours: [] as unknown[],
         previews: [] as unknown[],
         resyncs: 0,
     };
@@ -103,6 +104,7 @@ function setup(overrides: Partial<RoomPresenceOptions> = {}) {
         onState: (s) => calls.states.push(s),
         onMembers: (m) => calls.members.push(m),
         onMove: (m) => calls.moves.push(m),
+        onColour: (c) => calls.colours.push(c),
         onPreview: (p) => calls.previews.push(p),
         onResync: () => (calls.resyncs += 1),
         ...overrides,
@@ -404,6 +406,213 @@ describe('saved moves', () => {
                 sender: null,
             }),
         ).toBe(false);
+    });
+});
+
+describe('saved colour changes', () => {
+    function coloured(revision: number, colour: unknown, extra: object = {}) {
+        return {
+            object_id: 1,
+            colour,
+            revision,
+            sender: 'd4e5f6',
+            ...extra,
+        };
+    }
+
+    it('applies a newer colour change', () => {
+        const { fake, calls, presence } = setup();
+        presence.seed([{ id: 1, revision: 3 }]);
+
+        fake.latest().listen.get('.object.coloured')!(coloured(4, 'moss'));
+
+        expect(calls.colours).toEqual([
+            { objectId: 1, colour: 'moss', revision: 4, sender: 'd4e5f6' },
+        ]);
+    });
+
+    it('ignores stale or repeated colour changes', () => {
+        const { fake, calls, presence } = setup();
+        presence.seed([{ id: 1, revision: 3 }]);
+        const listen = fake.latest().listen.get('.object.coloured')!;
+
+        listen(coloured(2, 'ink')); // older than the page
+        listen(coloured(3, 'ink')); // the same as the page
+        listen(coloured(5, 'rose'));
+        listen(coloured(4, 'sand')); // arrived out of order
+
+        expect(calls.colours).toEqual([
+            { objectId: 1, colour: 'rose', revision: 5, sender: 'd4e5f6' },
+        ]);
+    });
+
+    function moved(revision: number, n: number) {
+        return {
+            object_id: 1,
+            transform: transform(n),
+            revision,
+            sender: 'x',
+        };
+    }
+
+    it('keeps a late move after a newer colour change', () => {
+        const { fake, calls, presence } = setup();
+        presence.seed([{ id: 1, revision: 0 }]);
+        const move = fake.latest().listen.get('.object.moved')!;
+        const colour = fake.latest().listen.get('.object.coloured')!;
+
+        colour(coloured(2, 'moss')); // saved second, arrives first
+        move(moved(1, 5)); // saved first, arrives late
+
+        expect(calls.colours).toEqual([
+            { objectId: 1, colour: 'moss', revision: 2, sender: 'd4e5f6' },
+        ]);
+        expect(calls.moves).toEqual([
+            {
+                objectId: 1,
+                transform: transform(5),
+                revision: 1,
+                sender: 'x',
+            },
+        ]);
+
+        // Each field still drops its own stale or repeated events.
+        move(moved(1, 6));
+        colour(coloured(1, 'ink'));
+        colour(coloured(2, 'ink'));
+
+        expect(calls.moves).toHaveLength(1);
+        expect(calls.colours).toHaveLength(1);
+    });
+
+    it('keeps a late colour change after a newer move', () => {
+        const { fake, calls, presence } = setup();
+        presence.seed([{ id: 1, revision: 0 }]);
+        const move = fake.latest().listen.get('.object.moved')!;
+        const colour = fake.latest().listen.get('.object.coloured')!;
+
+        move(moved(2, 7)); // saved second, arrives first
+        colour(coloured(1, 'chalk')); // saved first, arrives late
+
+        expect(calls.moves).toEqual([
+            {
+                objectId: 1,
+                transform: transform(7),
+                revision: 2,
+                sender: 'x',
+            },
+        ]);
+        expect(calls.colours).toEqual([
+            { objectId: 1, colour: 'chalk', revision: 1, sender: 'd4e5f6' },
+        ]);
+
+        move(moved(2, 8));
+        move(moved(1, 8));
+        colour(coloured(1, 'rose'));
+
+        expect(calls.moves).toHaveLength(1);
+        expect(calls.colours).toHaveLength(1);
+    });
+
+    it('takes a late response for one field after a newer event for the other', () => {
+        const { fake, presence } = setup();
+        fake.latest().listen.get('.object.coloured')!(coloured(4, 'sand'));
+
+        expect(
+            presence.acceptMove({
+                objectId: 1,
+                transform: transform(1),
+                revision: 3,
+                sender: null,
+            }),
+        ).toBe(true);
+    });
+
+    it('drops events for either field no newer than a seed', () => {
+        const { fake, calls, presence } = setup();
+        presence.seed([{ id: 1, revision: 3 }]);
+
+        fake.latest().listen.get('.object.moved')!(moved(3, 1));
+        fake.latest().listen.get('.object.coloured')!(coloured(2, 'ink'));
+
+        expect(calls.moves).toEqual([]);
+        expect(calls.colours).toEqual([]);
+    });
+
+    it('stales previews against the newest revision of either field', () => {
+        const { fake, calls } = setup();
+        fake.latest().listen.get('.object.coloured')!(coloured(4, 'sand'));
+
+        fake.latest().whisper.get('preview')!(
+            { object_id: 1, transform: transform(1), based_on: 3, seq: 1 },
+            { user_id: 'y' },
+        );
+
+        expect(calls.previews).toEqual([]);
+    });
+
+    it('keeps revisions per object', () => {
+        const { fake, calls, presence } = setup();
+        presence.seed([{ id: 1, revision: 9 }]);
+
+        fake.latest().listen.get('.object.coloured')!(
+            coloured(1, 'sand', { object_id: 2 }),
+        );
+
+        expect(calls.colours).toEqual([
+            { objectId: 2, colour: 'sand', revision: 1, sender: 'd4e5f6' },
+        ]);
+    });
+
+    it('rejects a colour outside the palette, and malformed events', () => {
+        const { fake, calls, presence } = setup();
+        const listen = fake.latest().listen.get('.object.coloured')!;
+
+        listen(null);
+        listen(coloured(1, 'teal'));
+        listen(coloured(1, '#ff0000'));
+        listen(coloured(1, 'Clay'));
+        listen(coloured(1, ''));
+        listen(coloured(1, 1));
+        listen(coloured(1, null));
+        listen(coloured(1, ['clay']));
+        listen(coloured(1, 'clay', { object_id: '1' }));
+        listen(coloured(-1, 'clay'));
+        listen(coloured(1.5, 'clay'));
+
+        expect(calls.colours).toEqual([]);
+
+        // A rejected change takes no revision, so the next valid one lands.
+        listen(coloured(1, 'clay'));
+
+        expect(calls.colours).toEqual([
+            { objectId: 1, colour: 'clay', revision: 1, sender: 'd4e5f6' },
+        ]);
+        expect(
+            presence.acceptColour({
+                objectId: 1,
+                colour: 'purple' as never,
+                revision: 2,
+                sender: null,
+            }),
+        ).toBe(false);
+    });
+
+    it("takes the client's own colour response, so its broadcast echo is ignored", () => {
+        const { fake, calls, presence } = setup();
+
+        expect(
+            presence.acceptColour({
+                objectId: 1,
+                colour: 'ink',
+                revision: 1,
+                sender: null,
+            }),
+        ).toBe(true);
+
+        fake.latest().listen.get('.object.coloured')!(coloured(1, 'ink'));
+
+        expect(calls.colours).toEqual([]);
     });
 });
 

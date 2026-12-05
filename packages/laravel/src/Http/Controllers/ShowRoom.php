@@ -24,6 +24,7 @@ class ShowRoom
                 'name' => $object->name,
                 'transform' => $object->transform->toArray(),
                 'revision' => $object->revision,
+                'colour' => $object->colour->value,
             ],
         );
 

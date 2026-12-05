@@ -33,6 +33,7 @@ it('shows a signed-in user the room and its objects', function () {
                     'scale' => [2, 2, 2],
                 ],
                 'revision' => 0,
+                'colour' => 'clay',
             ]));
 });
 
