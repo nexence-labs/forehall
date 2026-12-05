@@ -6,9 +6,10 @@ import { Check, X } from 'lucide-react';
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
 
 // The "Make it yours" panel (room look v2 appendix, section 7): the vessel's
-// six colours, a reset, and a closed "For developers" note. Right side on
-// desktop, a bottom sheet on small screens, always on an opaque surface,
-// never over-promising: it says nothing about saving or syncing.
+// six colours, a reset, and a closed "For developers" note. The page docks
+// it to the right of the 3D view on desktop and below it on small screens,
+// so it never covers the scene. Always on an opaque surface, and never
+// over-promising: it says nothing about saving or syncing.
 
 /** The accent pair as CSS variables, so `dark:` can pick the right one. */
 const accentVars = {
@@ -55,7 +56,7 @@ export function ColourPanel({ colour, onChoose, onClose }: ColourPanelProps) {
         <section
             aria-labelledby="colour-panel-heading"
             style={accentVars}
-            className="absolute inset-x-0 bottom-0 z-10 max-h-[70%] overflow-y-auto rounded-t-xl border-t border-black/10 bg-white p-4 text-[#1B1B1F] shadow-lg md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-80 md:rounded-none md:border-t-0 md:border-l dark:border-white/10 dark:bg-[#14151A] dark:text-[#F2F2F4]"
+            className="max-h-[50%] shrink-0 overflow-y-auto border-t border-black/10 bg-white p-4 text-[#1B1B1F] md:max-h-none md:w-80 md:border-t-0 md:border-l dark:border-white/10 dark:bg-[#14151A] dark:text-[#F2F2F4]"
         >
             <div className="flex items-start justify-between gap-2">
                 <div className="flex flex-col gap-1">

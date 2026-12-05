@@ -588,30 +588,35 @@ export default function ShowRoom({ room, objects }: Props) {
                         Make it yours
                     </button>
                 </div>
-                <div className="relative h-[70vh] min-h-80 overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
-                    {stage.kind === 'loading' || stage.kind === 'settled' ? (
-                        <ChunkBoundary onError={onChunkError}>
-                            <Suspense fallback={poster(null)}>
-                                <RoomCanvas
-                                    label={`${room.name}, a 3D room`}
-                                    poster={poster(
-                                        decided === 'poster'
-                                            ? 'no-webgl'
-                                            : null,
-                                    )}
-                                    objects={shown}
-                                    overlay={query.overlay}
-                                    consented={consented}
-                                    onDecision={onDecision}
-                                    onReady={onReady}
-                                    onSelect={onSelect}
-                                    {...handlers}
-                                />
-                            </Suspense>
-                        </ChunkBoundary>
-                    ) : (
-                        poster(stage.kind === 'held' ? stage.hold : null)
-                    )}
+                {/* The panel docks beside the 3D view (below it on small
+                    screens), so it never covers the vessel it colours. */}
+                <div className="flex h-[70vh] min-h-80 flex-col overflow-hidden rounded-xl border border-sidebar-border/70 md:flex-row dark:border-sidebar-border">
+                    <div className="relative min-h-0 min-w-0 flex-1">
+                        {stage.kind === 'loading' ||
+                        stage.kind === 'settled' ? (
+                            <ChunkBoundary onError={onChunkError}>
+                                <Suspense fallback={poster(null)}>
+                                    <RoomCanvas
+                                        label={`${room.name}, a 3D room`}
+                                        poster={poster(
+                                            decided === 'poster'
+                                                ? 'no-webgl'
+                                                : null,
+                                        )}
+                                        objects={shown}
+                                        overlay={query.overlay}
+                                        consented={consented}
+                                        onDecision={onDecision}
+                                        onReady={onReady}
+                                        onSelect={onSelect}
+                                        {...handlers}
+                                    />
+                                </Suspense>
+                            </ChunkBoundary>
+                        ) : (
+                            poster(stage.kind === 'held' ? stage.hold : null)
+                        )}
+                    </div>
                     {panelFor !== null ? (
                         <ColourPanel
                             colour={colourOf(panelFor)}
