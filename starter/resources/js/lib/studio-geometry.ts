@@ -171,6 +171,28 @@ export function floorBounds(
     };
 }
 
+export type FloorBounds = ReturnType<typeof floorBounds>;
+
+/**
+ * Moves a position onto the flat floor: X and Z are clamped to the bounds,
+ * Y is kept. Used while dragging, and on load for saved positions: the old
+ * room allowed X and Z from -4.5 to 4.5, so a saved Z such as -4 would
+ * otherwise sit behind the wall.
+ */
+export function clampToFloor(
+    position: readonly [number, number, number],
+    bounds: FloorBounds,
+): [number, number, number] {
+    const clamp = (n: number, min: number, max: number) =>
+        Math.min(max, Math.max(min, n));
+
+    return [
+        clamp(position[0], bounds.minX, bounds.maxX),
+        position[1],
+        clamp(position[2], bounds.minZ, bounds.maxZ),
+    ];
+}
+
 export type PlinthSize = {
     radius: number;
     height: number;

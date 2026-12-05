@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     blobAlpha,
     buildShell,
+    clampToFloor,
     DEFAULT_PLINTH,
     DEFAULT_SHELL,
     DEFAULT_VESSEL,
@@ -160,6 +161,46 @@ describe('shellAo', () => {
         expect(shellAo(5, 5)).toBeCloseTo(1 - 0.22, 6);
         expect(shellAo(0, 5)).toBeCloseTo(1, 3);
         expect(shellAo(5, 5, 0)).toBe(1);
+    });
+});
+
+describe('clampToFloor', () => {
+    const bounds = floorBounds(DEFAULT_PLINTH.radius);
+
+    it('brings an object saved at the old bounds back onto the floor', () => {
+        // The old room allowed X and Z from -4.5 to 4.5; these sat behind
+        // the new wall (Z -2.5) or past the floor's front edge.
+        expect(clampToFloor([0, 0, -4], bounds)).toEqual([0, 0, bounds.minZ]);
+        expect(clampToFloor([-4.5, 0, -4.5], bounds)).toEqual([
+            -4.5,
+            0,
+            bounds.minZ,
+        ]);
+        expect(clampToFloor([4.5, 0, 4.5], bounds)).toEqual([
+            4.5,
+            0,
+            bounds.maxZ,
+        ]);
+    });
+
+    it('puts the plinth in front of the wall and off the cove', () => {
+        const [x, , z] = clampToFloor([0, 0, -4.5], bounds);
+
+        expect(x).toBe(0);
+        expect(z).toBeGreaterThan(DEFAULT_SHELL.back);
+        expect(z - DEFAULT_PLINTH.radius).toBeGreaterThanOrEqual(
+            DEFAULT_SHELL.back + DEFAULT_SHELL.coveRadius - 1e-9,
+        );
+    });
+
+    it('clamps X past the side walls', () => {
+        expect(clampToFloor([-9, 0, 0], bounds)[0]).toBe(bounds.minX);
+        expect(clampToFloor([9, 0, 0], bounds)[0]).toBe(bounds.maxX);
+    });
+
+    it('leaves a position already on the floor, and its Y, unchanged', () => {
+        expect(clampToFloor([1.2, 0.3, 0.5], bounds)).toEqual([1.2, 0.3, 0.5]);
+        expect(clampToFloor([0, 0, 0], bounds)).toEqual([0, 0, 0]);
     });
 });
 

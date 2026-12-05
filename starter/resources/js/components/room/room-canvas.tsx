@@ -1,5 +1,6 @@
 import { withSaveDataConsent } from '@/lib/save-data-consent';
 import {
+    clampToFloor,
     DEFAULT_PLINTH,
     floorBounds,
     STUDIO_CAMERA,
@@ -26,12 +27,11 @@ import type { PosterObject } from './room-poster';
 /** The default policy, except that Save-Data doesn't hold the poster. */
 const saveDataConsentPolicy = withSaveDataConsent(defaultRendererPolicy);
 
-/** Dragging keeps each plinth on the studio's flat floor, off the cove. */
+/**
+ * Each plinth stays on the studio's flat floor, off the cove: saved
+ * positions are clamped when shown, and dragging clamps too.
+ */
 const FLOOR = floorBounds(DEFAULT_PLINTH.radius);
-
-function clamp(n: number, min: number, max: number): number {
-    return Math.min(max, Math.max(min, n));
-}
 
 type Drag = { plane: Plane; offset: Vector3; pointerId: number };
 
@@ -58,7 +58,10 @@ function RoomItem({
     const getState = useThree((state) => state.get);
     const drag = useRef<Drag | null>(null);
     const key = String(id);
-    const { position, rotation, scale } = transform;
+    const { rotation, scale } = transform;
+    // A position saved by the older, larger room can be off the floor or
+    // behind the wall: show it on the floor. The next drag saves it there.
+    const position = clampToFloor(transform.position, FLOOR);
 
     const setOrbit = (enabled: boolean) => {
         const controls = getState().controls as { enabled?: boolean } | null;
@@ -89,10 +92,7 @@ function RoomItem({
                 scale={scale}
                 onPointerDown={(event) => {
                     event.stopPropagation();
-                    const plane = new Plane(
-                        new Vector3(0, 1, 0),
-                        -transform.position[1],
-                    );
+                    const plane = new Plane(new Vector3(0, 1, 0), -position[1]);
                     const start = hit(event, plane);
                     if (start === null) {
                         return;
@@ -104,7 +104,7 @@ function RoomItem({
                     ).setPointerCapture(event.pointerId);
                     drag.current = {
                         plane,
-                        offset: new Vector3(...transform.position).sub(start),
+                        offset: new Vector3(...position).sub(start),
                         pointerId: event.pointerId,
                     };
                     setOrbit(false);
@@ -121,11 +121,10 @@ function RoomItem({
                     }
                     point.add(current.offset);
                     onDrag(id, {
-                        position: [
-                            clamp(point.x, FLOOR.minX, FLOOR.maxX),
-                            transform.position[1],
-                            clamp(point.z, FLOOR.minZ, FLOOR.maxZ),
-                        ],
+                        position: clampToFloor(
+                            [point.x, position[1], point.z],
+                            FLOOR,
+                        ),
                         rotation,
                         scale,
                     });
