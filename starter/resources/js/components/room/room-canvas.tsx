@@ -1,4 +1,11 @@
 import { withSaveDataConsent } from '@/lib/save-data-consent';
+import {
+    clampToFloor,
+    DEFAULT_PLINTH,
+    floorBounds,
+    STUDIO_CAMERA,
+} from '@/lib/studio-geometry';
+import { StudioControls, StudioPiece, StudioRoom } from '@/rooms/default';
 import type { Transform } from '@forehall/presence';
 import {
     defaultRendererPolicy,
@@ -20,12 +27,11 @@ import type { PosterObject } from './room-poster';
 /** The default policy, except that Save-Data doesn't hold the poster. */
 const saveDataConsentPolicy = withSaveDataConsent(defaultRendererPolicy);
 
-/** Dragging keeps objects on the floor grid (10 by 10, centred). */
-const FLOOR_HALF = 4.5;
-
-function clampToFloor(n: number): number {
-    return Math.min(FLOOR_HALF, Math.max(-FLOOR_HALF, n));
-}
+/**
+ * Each plinth stays on the studio's flat floor, off the cove: saved
+ * positions are clamped when shown, and dragging clamps too.
+ */
+const FLOOR = floorBounds(DEFAULT_PLINTH.radius);
 
 type Drag = { plane: Plane; offset: Vector3; pointerId: number };
 
@@ -36,8 +42,9 @@ export type DragHandlers = {
 };
 
 /**
- * One object: click to select, drag to move it across the floor. Orbiting
- * pauses while dragging. Pointer events cover mouse, pen and touch.
+ * One object, shown as a plinth with the vessel on it: click to select,
+ * drag to move it across the floor. Orbiting pauses while dragging. Pointer
+ * events cover mouse, pen and touch.
  */
 function RoomItem({
     id,
@@ -51,7 +58,10 @@ function RoomItem({
     const getState = useThree((state) => state.get);
     const drag = useRef<Drag | null>(null);
     const key = String(id);
-    const { position, rotation, scale } = transform;
+    const { rotation, scale } = transform;
+    // A position saved by the older, larger room can be off the floor or
+    // behind the wall: show it on the floor. The next drag saves it there.
+    const position = clampToFloor(transform.position, FLOOR);
 
     const setOrbit = (enabled: boolean) => {
         const controls = getState().controls as { enabled?: boolean } | null;
@@ -75,17 +85,14 @@ function RoomItem({
 
     return (
         <Selectable id={key}>
-            <mesh
+            <group
                 name={name}
                 position={position}
                 rotation={rotation}
                 scale={scale}
                 onPointerDown={(event) => {
                     event.stopPropagation();
-                    const plane = new Plane(
-                        new Vector3(0, 1, 0),
-                        -transform.position[1],
-                    );
+                    const plane = new Plane(new Vector3(0, 1, 0), -position[1]);
                     const start = hit(event, plane);
                     if (start === null) {
                         return;
@@ -97,7 +104,7 @@ function RoomItem({
                     ).setPointerCapture(event.pointerId);
                     drag.current = {
                         plane,
-                        offset: new Vector3(...transform.position).sub(start),
+                        offset: new Vector3(...position).sub(start),
                         pointerId: event.pointerId,
                     };
                     setOrbit(false);
@@ -114,11 +121,10 @@ function RoomItem({
                     }
                     point.add(current.offset);
                     onDrag(id, {
-                        position: [
-                            clampToFloor(point.x),
-                            transform.position[1],
-                            clampToFloor(point.z),
-                        ],
+                        position: clampToFloor(
+                            [point.x, position[1], point.z],
+                            FLOOR,
+                        ),
                         rotation,
                         scale,
                     });
@@ -126,11 +132,8 @@ function RoomItem({
                 onPointerUp={end}
                 onPointerCancel={end}
             >
-                <boxGeometry args={[1, 1, 1]} />
-                <meshStandardMaterial
-                    color={selected === key ? '#d9a441' : '#8a8f98'}
-                />
-            </mesh>
+                <StudioPiece selected={selected === key} />
+            </group>
         </Selectable>
     );
 }
@@ -171,26 +174,25 @@ export default function RoomCanvas({
             policy={consented ? saveDataConsentPolicy : undefined}
             onDecision={onDecision}
             onReady={onReady}
+            controls="none"
+            camera={STUDIO_CAMERA}
         >
-            <ambientLight intensity={0.6} />
-            <directionalLight position={[4, 6, 3]} intensity={1.2} />
-            {/* The floor sits half a unit down, so a unit cube at the
-                origin rests on it. */}
-            <gridHelper
-                args={[10, 10, '#9ca3af', '#d1d5db']}
-                position={[0, -0.5, 0]}
-            />
-            {objects.map((object) => (
-                <RoomItem
-                    key={object.id}
-                    id={object.id}
-                    name={object.name}
-                    transform={object.transform}
-                    onDragStart={onDragStart}
-                    onDrag={onDrag}
-                    onDrop={onDrop}
-                />
-            ))}
+            <StudioControls />
+            {/* The floor is at y 0: an object's position is the foot of
+                its plinth. */}
+            <StudioRoom>
+                {objects.map((object) => (
+                    <RoomItem
+                        key={object.id}
+                        id={object.id}
+                        name={object.name}
+                        transform={object.transform}
+                        onDragStart={onDragStart}
+                        onDrag={onDrag}
+                        onDrop={onDrop}
+                    />
+                ))}
+            </StudioRoom>
         </Space>
     );
 }
