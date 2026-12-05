@@ -32,9 +32,10 @@ jobs:
   # Hard gate, independent of the action's own checks. Two allowlisted logins only:
   # - DReddy35 with "@claude": sender, actor AND author of the triggering text, with an
   #   OWNER or MEMBER author_association; a new comment, never an edit.
-  # - The Codex bot (type Bot): a review submitted on a PR whose head is in this repo, or its
-  #   review-summary comment on a PR (created or edited). The summary only runs the gate's
-  #   Ready check: Claude never runs on it. Codex inline comments never start anything.
+  # - The Codex bot (type Bot): a review submitted on a claude[bot] PR whose head is in this
+  #   repo (Claude never pushes to someone else's PR unasked), or its review-summary comment
+  #   on a PR (created or edited). The summary only runs the gate's Ready check: Claude never
+  #   runs on it. Codex inline comments never start anything.
   # Everyone else (other org members, outsiders, claude[bot], other bots) is skipped here,
   # before a runner starts.
   preflight:
@@ -67,6 +68,7 @@ jobs:
           github.event.sender.type == 'Bot' &&
           github.event.review.user.login == 'chatgpt-codex-connector[bot]' &&
           github.event.review.user.type == 'Bot' &&
+          github.event.pull_request.user.login == 'claude[bot]' &&
           github.event.pull_request.head.repo.full_name == github.repository) ||
         (github.event_name == 'issue_comment' &&
           (github.event.action == 'created' || github.event.action == 'edited') &&
