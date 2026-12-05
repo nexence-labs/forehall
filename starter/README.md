@@ -13,12 +13,13 @@ A Laravel 13, Inertia 3 and React 19 app that signs you in and puts you in a
   log out and reset a password, with pages from Laravel's React starter kit
   (shadcn and Tailwind 4).
 - After signing in you land on `/rooms/default`: one room, shared by every
-  signed-in user, with one cube. Drag the cube to move it, drag empty space to
-  look around, click the cube to select it, and click empty space or press
-  Escape to clear.
+  signed-in user. It is a plain studio: a curved floor-to-wall shell and a
+  vessel on a plinth. Drag the vessel (or its plinth) to move it, drag empty
+  space to look around, click it to select it, and click empty space or press
+  Escape to clear. See [The studio look](#the-studio-look).
 - **Presence**, with [`@forehall/presence`](../packages/presence) and
   [Reverb](https://reverb.laravel.com): you see who else is in the room, and
-  when someone drags the cube everyone sees it move. Each move is saved on the
+  when someone drags the vessel everyone sees it move. Each move is saved on the
   server first, and the server's copy wins.
 - **Solo mode.** If Reverb isn't running, a banner says presence is offline
   and the room keeps working: moves still save, and others see them when they
@@ -69,7 +70,7 @@ Sail runs Reverb as its own service, `reverb`, on port 8080
 (`FORWARD_REVERB_PORT` changes the port on your machine; keep
 `VITE_REVERB_PORT` pointing at it). To see presence, sign in as two
 different users, for example in a normal and a private window, and drag the
-cube in one.
+vessel in one.
 
 To see solo mode, stop Reverb with `./vendor/bin/sail stop reverb`: the
 banner appears and moves still save. Start it again with
@@ -100,7 +101,7 @@ All in `.env`:
 
 Sign-in attempts are throttled to five a minute per email address and IP. No
 users are seeded: the first account is the one you register. Anyone who can
-register can also move the shared cube; moves are limited to 120 a minute per
+register can also move the shared vessel; moves are limited to 120 a minute per
 user.
 
 Every signed-in user can enter every room: there is no room membership.
@@ -112,6 +113,36 @@ that room, join its presence channel and move its objects.
 The room route, its middleware and the default room's name live in
 `config/forehall.php` once you publish it:
 `php artisan vendor:publish --tag=forehall-config`.
+
+## The studio look
+
+The default room is drawn in code, with no models or texture files:
+
+- **Shell:** floor, a 2 m cove and the wall in one mesh, 12 by 6.5 by 4.5 m.
+  Floor and wall share one material; their colours, and a soft darkening
+  where the floor curves up into the wall, are vertex colours.
+- **Plinth and vessel:** each room object is a plinth (0.45 m radius, 0.60 m
+  tall) with the vessel on it, and a soft contact blob under the vessel whose
+  texture is made at runtime.
+- **Light:** an environment of three soft panels, rendered once at mount (no
+  HDR download), and one directional light. No shadow maps, no
+  post-processing.
+- **Camera:** it looks at the vessel and orbits within limits, so you can't
+  go behind the wall or under the floor. Panning is off.
+
+Light and dark follow the appearance setting. The colours are in
+`resources/js/lib/room-palette.ts`, the sizes in
+`resources/js/lib/studio-geometry.ts` and the scene in
+`resources/js/rooms/default.tsx`. The look's options live in
+`resources/js/forehall.config.ts`: `signature: false` is the plain studio,
+with no signature piece, and `accent` is the colour that marks a selection.
+An accent pair without enough contrast (3:1 on the wall, 4.5:1 for text on
+it) prints a warning in the browser console; the room still renders.
+
+Every material is a `MeshStandardMaterial` with metalness 0, with one
+exception: the selection outline is drei's `<Outlines>` (an inverted hull
+with a basic material), drawn only while the vessel is selected. Selecting
+never changes the vessel's colour.
 
 ## Before you deploy a copy
 
