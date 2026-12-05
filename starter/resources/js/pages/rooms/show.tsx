@@ -2,7 +2,10 @@ import { ColourPanel } from '@/components/room/colour-panel';
 import type { DragHandlers } from '@/components/room/room-canvas';
 import { RoomPoster } from '@/components/room/room-poster';
 import { createAnnouncer } from '@/lib/announcer';
-import { colourObject } from '@/lib/colour-object';
+import {
+    colourObject,
+    type SavedColour as SavedColourReply,
+} from '@/lib/colour-object';
 import { createDragTracker } from '@/lib/drag-tracker';
 import { loadEcho, reverbKey } from '@/lib/echo-loader';
 import { moveObject, type SavedMove } from '@/lib/move-object';
@@ -159,6 +162,10 @@ type Pending = {
     transform: Transform;
     socketId: () => string | undefined;
 };
+type PendingColour = {
+    colour: PaletteToken;
+    socketId: () => string | undefined;
+};
 
 export default function ShowRoom({ room, objects }: Props) {
     const [query] = useState(readQuery);
@@ -303,6 +310,14 @@ export default function ShowRoom({ room, objects }: Props) {
             moveObject(room.slug, id, pending.transform, pending.socketId()),
         ),
     );
+    // The same for colour changes: quick choices go out one at a time, so
+    // the server numbers them in the order they were made, and only the
+    // newest waiting choice is sent.
+    const [colourSaves] = useState(() =>
+        createSaveQueue<PendingColour, SavedColourReply>((id, pending) =>
+            colourObject(room.slug, id, pending.colour, pending.socketId()),
+        ),
+    );
 
     // Every load of the props (first visit or a resync) tells presence which
     // revisions this page holds.
@@ -427,8 +442,12 @@ export default function ShowRoom({ room, objects }: Props) {
             });
         };
 
-        colourObject(room.slug, id, colour, presence?.socketId())
+        colourSaves
+            .save(id, { colour, socketId: () => presence?.socketId() })
             .then((saved) => {
+                if (saved === null) {
+                    return; // A newer choice for this object replaced it.
+                }
                 if (
                     presence === null ||
                     presence.acceptColour({
