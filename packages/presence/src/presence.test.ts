@@ -446,30 +446,109 @@ describe('saved colour changes', () => {
         ]);
     });
 
-    it('orders colour changes and moves by one shared revision', () => {
-        const { fake, calls } = setup();
+    function moved(revision: number, n: number) {
+        return {
+            object_id: 1,
+            transform: transform(n),
+            revision,
+            sender: 'x',
+        };
+    }
+
+    it('keeps a late move after a newer colour change', () => {
+        const { fake, calls, presence } = setup();
+        presence.seed([{ id: 1, revision: 0 }]);
         const move = fake.latest().listen.get('.object.moved')!;
         const colour = fake.latest().listen.get('.object.coloured')!;
 
-        move({
-            object_id: 1,
-            transform: transform(1),
-            revision: 2,
-            sender: 'x',
-        });
-        colour(coloured(1, 'chalk')); // older than the move
-        colour(coloured(3, 'chalk'));
-        move({
-            object_id: 1,
-            transform: transform(9),
-            revision: 3,
-            sender: 'x',
-        }); // the same revision as the colour change
+        colour(coloured(2, 'moss')); // saved second, arrives first
+        move(moved(1, 5)); // saved first, arrives late
+
+        expect(calls.colours).toEqual([
+            { objectId: 1, colour: 'moss', revision: 2, sender: 'd4e5f6' },
+        ]);
+        expect(calls.moves).toEqual([
+            {
+                objectId: 1,
+                transform: transform(5),
+                revision: 1,
+                sender: 'x',
+            },
+        ]);
+
+        // Each field still drops its own stale or repeated events.
+        move(moved(1, 6));
+        colour(coloured(1, 'ink'));
+        colour(coloured(2, 'ink'));
 
         expect(calls.moves).toHaveLength(1);
-        expect(calls.colours).toEqual([
-            { objectId: 1, colour: 'chalk', revision: 3, sender: 'd4e5f6' },
+        expect(calls.colours).toHaveLength(1);
+    });
+
+    it('keeps a late colour change after a newer move', () => {
+        const { fake, calls, presence } = setup();
+        presence.seed([{ id: 1, revision: 0 }]);
+        const move = fake.latest().listen.get('.object.moved')!;
+        const colour = fake.latest().listen.get('.object.coloured')!;
+
+        move(moved(2, 7)); // saved second, arrives first
+        colour(coloured(1, 'chalk')); // saved first, arrives late
+
+        expect(calls.moves).toEqual([
+            {
+                objectId: 1,
+                transform: transform(7),
+                revision: 2,
+                sender: 'x',
+            },
         ]);
+        expect(calls.colours).toEqual([
+            { objectId: 1, colour: 'chalk', revision: 1, sender: 'd4e5f6' },
+        ]);
+
+        move(moved(2, 8));
+        move(moved(1, 8));
+        colour(coloured(1, 'rose'));
+
+        expect(calls.moves).toHaveLength(1);
+        expect(calls.colours).toHaveLength(1);
+    });
+
+    it('takes a late response for one field after a newer event for the other', () => {
+        const { fake, presence } = setup();
+        fake.latest().listen.get('.object.coloured')!(coloured(4, 'sand'));
+
+        expect(
+            presence.acceptMove({
+                objectId: 1,
+                transform: transform(1),
+                revision: 3,
+                sender: null,
+            }),
+        ).toBe(true);
+    });
+
+    it('drops events for either field no newer than a seed', () => {
+        const { fake, calls, presence } = setup();
+        presence.seed([{ id: 1, revision: 3 }]);
+
+        fake.latest().listen.get('.object.moved')!(moved(3, 1));
+        fake.latest().listen.get('.object.coloured')!(coloured(2, 'ink'));
+
+        expect(calls.moves).toEqual([]);
+        expect(calls.colours).toEqual([]);
+    });
+
+    it('stales previews against the newest revision of either field', () => {
+        const { fake, calls } = setup();
+        fake.latest().listen.get('.object.coloured')!(coloured(4, 'sand'));
+
+        fake.latest().whisper.get('preview')!(
+            { object_id: 1, transform: transform(1), based_on: 3, seq: 1 },
+            { user_id: 'y' },
+        );
+
+        expect(calls.previews).toEqual([]);
     });
 
     it('keeps revisions per object', () => {

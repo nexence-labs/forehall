@@ -87,11 +87,16 @@ export type RoomPresenceOptions = {
     bounds?: TransformBounds;
     onState?: (state: PresenceState) => void;
     onMembers?: (members: Member[]) => void;
-    /** A saved move newer than any this client holds for that object. */
+    /**
+     * A saved move newer than any move this client holds for that object.
+     * It may be older than a colour change already held; it still lands,
+     * since colour changes leave the transform alone.
+     */
     onMove?: (move: ObjectMove) => void;
     /**
-     * A saved colour change newer than any move or colour change this
-     * client holds for that object.
+     * A saved colour change newer than any colour change this client holds
+     * for that object. It may be older than a move already held; it still
+     * lands, since moves leave the colour alone.
      */
     onColour?: (colour: ObjectColour) => void;
     /** Another client's drag, newer than this client's state. */
@@ -111,14 +116,16 @@ export type RoomPresence = {
     /**
      * Apply a saved move, from the server's broadcast or the client's own
      * move response. Returns false, and changes nothing, when it is no
-     * newer than the revision already held.
+     * newer than the transform's revision already held (from a move or a
+     * seed). A newer colour change does not block it.
      */
     acceptMove(move: ObjectMove): boolean;
     /**
      * Apply a saved colour change, from the server's broadcast or the
-     * client's own response. Moves and colour changes share one revision:
-     * returns false, and changes nothing, when it is no newer than the
-     * revision already held, or the colour is not a palette token.
+     * client's own response. Returns false, and changes nothing, when it
+     * is no newer than the colour's revision already held (from a colour
+     * change or a seed), or the colour is not a palette token. A newer move
+     * does not block it.
      */
     acceptColour(colour: ObjectColour): boolean;
     /** Send a drag preview to the others. Throttled; dropped while offline. */
@@ -199,7 +206,11 @@ export function createRoomPresence(options: RoomPresenceOptions): RoomPresence {
 
     let state: PresenceState = 'connecting';
     let members = new Map<string, Member>();
+    // The newest revision held per object, of a move or a colour change.
     const revisions = new Map<number, number>();
+    // The revision each field was last set at, per object.
+    const transformRevisions = new Map<number, number>();
+    const colourRevisions = new Map<number, number>();
     const previewSeqs = new Map<string, number>();
     const pendingPreviews = new Map<number, Transform>();
     let previewSeq = 0;
@@ -471,25 +482,39 @@ export function createRoomPresence(options: RoomPresenceOptions): RoomPresence {
         }
     }
 
-    /** Moves and colour changes count up the same revision per object. */
-    function acceptRevision(objectId: number, revision: number): boolean {
-        if (revision <= (revisions.get(objectId) ?? -1)) {
+    /**
+     * Moves and colour changes count up the same revision per object, but
+     * each carries only its own field. So each field keeps the revision it
+     * was last set at: a late move still lands after a newer colour change
+     * (the colour change left the transform alone), and the other way
+     * round. `revisions` keeps the newest of both, for previews.
+     */
+    function acceptField(
+        fieldRevisions: Map<number, number>,
+        objectId: number,
+        revision: number,
+    ): boolean {
+        if (revision <= (fieldRevisions.get(objectId) ?? -1)) {
             return false;
         }
 
-        revisions.set(objectId, revision);
+        fieldRevisions.set(objectId, revision);
+        revisions.set(
+            objectId,
+            Math.max(revision, revisions.get(objectId) ?? -1),
+        );
 
         return true;
     }
 
     function acceptMove(move: ObjectMove): boolean {
-        return acceptRevision(move.objectId, move.revision);
+        return acceptField(transformRevisions, move.objectId, move.revision);
     }
 
     function acceptColour(change: ObjectColour): boolean {
         return (
             parsePaletteToken(change.colour) !== null &&
-            acceptRevision(change.objectId, change.revision)
+            acceptField(colourRevisions, change.objectId, change.revision)
         );
     }
 
@@ -514,8 +539,15 @@ export function createRoomPresence(options: RoomPresenceOptions): RoomPresence {
         state: () => state,
         members: () => [...members.values()],
         seed(objects) {
+            // A fetched object holds both fields as of its revision.
             for (const { id, revision } of objects) {
-                revisions.set(id, Math.max(revision, revisions.get(id) ?? -1));
+                for (const map of [
+                    revisions,
+                    transformRevisions,
+                    colourRevisions,
+                ]) {
+                    map.set(id, Math.max(revision, map.get(id) ?? -1));
+                }
             }
         },
         acceptMove,

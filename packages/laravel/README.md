@@ -102,8 +102,10 @@ use) and returns:
 
 Then it broadcasts `ObjectColoured` (as `.object.coloured`) with `object_id`,
 `colour`, `revision` and `sender`, in the same way as `ObjectMoved`. Because
-moves and colour changes share the revision, a client ignores either event
-when it is older than the revision it holds.
+moves and colour changes share the revision but each event carries only its
+own field, a client compares a move with the last move (or fetched state) it
+holds and a colour change with the last colour change, so a late move never
+undoes a newer colour or the other way round.
 
 ## Presence
 
