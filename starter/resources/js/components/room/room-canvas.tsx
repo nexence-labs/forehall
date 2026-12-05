@@ -5,8 +5,9 @@ import {
     floorBounds,
     STUDIO_CAMERA,
 } from '@/lib/studio-geometry';
+import { swatchFor } from '@/lib/vessel-colours';
 import { StudioControls, StudioPiece, StudioRoom } from '@/rooms/default';
-import type { Transform } from '@forehall/presence';
+import type { PaletteToken, Transform } from '@forehall/presence';
 import {
     defaultRendererPolicy,
     Selectable,
@@ -15,7 +16,7 @@ import {
     type RendererDecision,
 } from '@forehall/space';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Plane, Vector3 } from 'three';
 import type { PosterObject } from './room-poster';
 
@@ -35,6 +36,24 @@ const FLOOR = floorBounds(DEFAULT_PLINTH.radius);
 
 type Drag = { plane: Plane; offset: Vector3; pointerId: number };
 
+/** An object as the canvas shows it: where it is and its vessel colour. */
+export type CanvasObject = PosterObject & { colour: PaletteToken };
+
+/** Tells the page which object is selected, by id, or null for none. */
+function SelectionReporter({
+    onSelect,
+}: {
+    onSelect: (id: number | null) => void;
+}) {
+    const { selected } = useSelection();
+
+    useEffect(() => {
+        onSelect(selected === null ? null : Number(selected));
+    }, [selected, onSelect]);
+
+    return null;
+}
+
 export type DragHandlers = {
     onDragStart: (id: number) => void;
     onDrag: (id: number, transform: Transform) => void;
@@ -50,10 +69,11 @@ function RoomItem({
     id,
     name,
     transform,
+    colour,
     onDragStart,
     onDrag,
     onDrop,
-}: PosterObject & DragHandlers) {
+}: CanvasObject & DragHandlers) {
     const { selected } = useSelection();
     const getState = useThree((state) => state.get);
     const drag = useRef<Drag | null>(null);
@@ -132,7 +152,10 @@ function RoomItem({
                 onPointerUp={end}
                 onPointerCancel={end}
             >
-                <StudioPiece selected={selected === key} />
+                <StudioPiece
+                    selected={selected === key}
+                    colour={swatchFor(colour).hex}
+                />
             </group>
         </Selectable>
     );
@@ -142,8 +165,10 @@ export type RoomCanvasProps = DragHandlers & {
     label: string;
     /** Shown by Space while the canvas starts, and if it can't. */
     poster: ReactNode;
-    objects: PosterObject[];
+    objects: CanvasObject[];
     overlay: boolean;
+    /** Called with the selected object's id, or null when none is. */
+    onSelect: (id: number | null) => void;
     /**
      * The visitor clicked "Load the 3D view": Save-Data no longer holds the
      * poster. Other checks still apply.
@@ -162,6 +187,7 @@ export default function RoomCanvas({
     consented,
     onDecision,
     onReady,
+    onSelect,
     onDragStart,
     onDrag,
     onDrop,
@@ -178,6 +204,7 @@ export default function RoomCanvas({
             camera={STUDIO_CAMERA}
         >
             <StudioControls />
+            <SelectionReporter onSelect={onSelect} />
             {/* The floor is at y 0: an object's position is the foot of
                 its plinth. */}
             <StudioRoom>
@@ -187,6 +214,7 @@ export default function RoomCanvas({
                         id={object.id}
                         name={object.name}
                         transform={object.transform}
+                        colour={object.colour}
                         onDragStart={onDragStart}
                         onDrag={onDrag}
                         onDrop={onDrop}

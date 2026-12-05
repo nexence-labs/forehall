@@ -1,5 +1,8 @@
+import { ColourPanel } from '@/components/room/colour-panel';
 import type { DragHandlers } from '@/components/room/room-canvas';
 import { RoomPoster } from '@/components/room/room-poster';
+import { createAnnouncer } from '@/lib/announcer';
+import { colourObject } from '@/lib/colour-object';
 import { createDragTracker } from '@/lib/drag-tracker';
 import { loadEcho, reverbKey } from '@/lib/echo-loader';
 import { moveObject, type SavedMove } from '@/lib/move-object';
@@ -12,10 +15,12 @@ import {
     type RoomQuery,
 } from '@/lib/room-gate';
 import { createSaveQueue } from '@/lib/save-queue';
+import { shownColour, swatchFor } from '@/lib/vessel-colours';
 import { show } from '@/routes/forehall/rooms';
 import {
     useRoomPresence,
     type Member,
+    type PaletteToken,
     type PresenceState,
     type Transform,
 } from '@forehall/presence';
@@ -41,6 +46,7 @@ type RoomObject = {
     id: number;
     name: string;
     transform: Transform;
+    colour: PaletteToken;
     revision: number;
 };
 
@@ -148,6 +154,7 @@ function PresenceBar({
 }
 
 type Saved = { transform: Transform; revision: number };
+type SavedColour = { colour: PaletteToken; revision: number };
 type Pending = {
     transform: Transform;
     socketId: () => string | undefined;
@@ -180,6 +187,35 @@ export default function ShowRoom({ room, objects }: Props) {
     const [drags] = useState(() => createDragTracker<Transform>());
     const previewTimers = useRef(new Map<number, number>());
 
+    // Colours, most specific first: this browser's choice while it is being
+    // saved, the newest saved colour this page has seen, then the props.
+    const [ownColour, setOwnColour] = useState<Map<number, PaletteToken>>(
+        new Map(),
+    );
+    const [savedColours, setSavedColours] = useState<Map<number, SavedColour>>(
+        new Map(),
+    );
+    // Counts this browser's colour choices per object, so only the newest
+    // choice's save clears what it shows.
+    const colourChoices = useRef(new Map<number, number>());
+
+    // The "Make it yours" panel: the object it colours, or null when shut.
+    const [panelFor, setPanelFor] = useState<number | null>(null);
+    const selectedId = useRef<number | null>(null);
+
+    // The room's one polite live region.
+    const [announcer] = useState(() => createAnnouncer());
+    const [announcement, setAnnouncement] = useState('');
+    const announce = useCallback(
+        (message: string) => {
+            const said = announcer.announce(message);
+            if (said !== null) {
+                setAnnouncement(said);
+            }
+        },
+        [announcer],
+    );
+
     const dropPreview = useCallback((id: number) => {
         window.clearTimeout(previewTimers.current.get(id));
         previewTimers.current.delete(id);
@@ -200,6 +236,10 @@ export default function ShowRoom({ room, objects }: Props) {
         },
         [dropPreview],
     );
+
+    const applyColour = useCallback((id: number, change: SavedColour) => {
+        setSavedColours((current) => new Map(current).set(id, change));
+    }, []);
 
     useEffect(() => {
         let live = true;
@@ -223,6 +263,11 @@ export default function ShowRoom({ room, objects }: Props) {
             applySaved(move.objectId, {
                 transform: move.transform,
                 revision: move.revision,
+            }),
+        onColour: (change) =>
+            applyColour(change.objectId, {
+                colour: change.colour,
+                revision: change.revision,
             }),
         onPreview: (preview) => {
             if (dragging.current === preview.objectId) {
@@ -328,8 +373,86 @@ export default function ShowRoom({ room, objects }: Props) {
             name: object.name,
             transform:
                 ownDrag.get(object.id) ?? previews.get(object.id) ?? base,
+            colour: shownColour(
+                object,
+                savedColours.get(object.id),
+                ownColour.get(object.id),
+            ),
         };
     });
+
+    const colourOf = (id: number): PaletteToken =>
+        shown.find((object) => object.id === id)?.colour ?? 'clay';
+
+    // Read inside onSelect, which stays the same function across renders.
+    const colourOfRef = useRef(colourOf);
+    useEffect(() => {
+        colourOfRef.current = colourOf;
+    });
+
+    const onSelect = useCallback(
+        (id: number | null) => {
+            const was = selectedId.current;
+            selectedId.current = id;
+
+            if (id !== null) {
+                setPanelFor(id);
+                announce(
+                    `Vessel selected. Colour ${swatchFor(colourOfRef.current(id)).label}.`,
+                );
+            } else if (was !== null) {
+                setPanelFor(null);
+                announce('Selection cleared.');
+            }
+        },
+        [announce],
+    );
+
+    const chooseColour = (id: number, colour: PaletteToken) => {
+        const choice = (colourChoices.current.get(id) ?? 0) + 1;
+        colourChoices.current.set(id, choice);
+        setOwnColour((current) => new Map(current).set(id, colour));
+        setError(null);
+        announce(`Colour changed to ${swatchFor(colour).label}.`);
+
+        // Only the newest choice for this object may clear what it shows.
+        const clear = () => {
+            if (colourChoices.current.get(id) !== choice) {
+                return;
+            }
+            setOwnColour((current) => {
+                const next = new Map(current);
+                next.delete(id);
+                return next;
+            });
+        };
+
+        colourObject(room.slug, id, colour, presence?.socketId())
+            .then((saved) => {
+                if (
+                    presence === null ||
+                    presence.acceptColour({
+                        objectId: saved.id,
+                        colour: saved.colour,
+                        revision: saved.revision,
+                        sender: null,
+                    })
+                ) {
+                    applyColour(saved.id, {
+                        colour: saved.colour,
+                        revision: saved.revision,
+                    });
+                }
+            })
+            .catch((reason: unknown) => {
+                setError(
+                    reason instanceof Error
+                        ? reason.message
+                        : "The colour wasn't saved.",
+                );
+            })
+            .finally(clear);
+    };
 
     const onDragStart = (id: number) => {
         dragging.current = id;
@@ -427,6 +550,25 @@ export default function ShowRoom({ room, objects }: Props) {
             <Head title={room.name} />
             <div className="flex h-full flex-1 flex-col gap-4 p-4">
                 <PresenceBar state={state} members={members} error={error} />
+                <div className="flex flex-wrap gap-2">
+                    <button
+                        type="button"
+                        aria-expanded={panelFor !== null}
+                        onClick={() =>
+                            setPanelFor((current) =>
+                                current !== null
+                                    ? null
+                                    : (selectedId.current ??
+                                      objects[0]?.id ??
+                                      null),
+                            )
+                        }
+                        disabled={objects.length === 0}
+                        className="min-h-11 rounded-md border border-input px-3 text-sm font-medium hover:bg-accent disabled:opacity-50"
+                    >
+                        Make it yours
+                    </button>
+                </div>
                 <div className="relative h-[70vh] min-h-80 overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
                     {stage.kind === 'loading' || stage.kind === 'settled' ? (
                         <ChunkBoundary onError={onChunkError}>
@@ -443,6 +585,7 @@ export default function ShowRoom({ room, objects }: Props) {
                                     consented={consented}
                                     onDecision={onDecision}
                                     onReady={onReady}
+                                    onSelect={onSelect}
                                     {...handlers}
                                 />
                             </Suspense>
@@ -450,13 +593,25 @@ export default function ShowRoom({ room, objects }: Props) {
                     ) : (
                         poster(stage.kind === 'held' ? stage.hold : null)
                     )}
+                    {panelFor !== null ? (
+                        <ColourPanel
+                            colour={colourOf(panelFor)}
+                            onChoose={(colour) =>
+                                chooseColour(panelFor, colour)
+                            }
+                            onClose={() => setPanelFor(null)}
+                        />
+                    ) : null}
+                </div>
+                <div aria-live="polite" className="sr-only">
+                    {announcement}
                 </div>
                 {stage.kind === 'settled' && decided === 'canvas' ? (
                     <p className="text-sm text-muted-foreground">
                         Drag the vessel or its plinth to move it; everyone in
-                        the room sees the move. Drag empty space to look
-                        around. Click an object to select it; click empty
-                        space or press Escape to clear.
+                        the room sees the move. Drag empty space to look around.
+                        Click an object to select it; click empty space or press
+                        Escape to clear.
                     </p>
                 ) : null}
             </div>
