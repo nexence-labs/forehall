@@ -1,4 +1,10 @@
 import { withSaveDataConsent } from '@/lib/save-data-consent';
+import {
+    DEFAULT_PLINTH,
+    floorBounds,
+    STUDIO_CAMERA,
+} from '@/lib/studio-geometry';
+import { StudioControls, StudioPiece, StudioRoom } from '@/rooms/default';
 import type { Transform } from '@forehall/presence';
 import {
     defaultRendererPolicy,
@@ -20,11 +26,11 @@ import type { PosterObject } from './room-poster';
 /** The default policy, except that Save-Data doesn't hold the poster. */
 const saveDataConsentPolicy = withSaveDataConsent(defaultRendererPolicy);
 
-/** Dragging keeps objects on the floor grid (10 by 10, centred). */
-const FLOOR_HALF = 4.5;
+/** Dragging keeps each plinth on the studio's flat floor, off the cove. */
+const FLOOR = floorBounds(DEFAULT_PLINTH.radius);
 
-function clampToFloor(n: number): number {
-    return Math.min(FLOOR_HALF, Math.max(-FLOOR_HALF, n));
+function clamp(n: number, min: number, max: number): number {
+    return Math.min(max, Math.max(min, n));
 }
 
 type Drag = { plane: Plane; offset: Vector3; pointerId: number };
@@ -36,8 +42,9 @@ export type DragHandlers = {
 };
 
 /**
- * One object: click to select, drag to move it across the floor. Orbiting
- * pauses while dragging. Pointer events cover mouse, pen and touch.
+ * One object, shown as a plinth with the vessel on it: click to select,
+ * drag to move it across the floor. Orbiting pauses while dragging. Pointer
+ * events cover mouse, pen and touch.
  */
 function RoomItem({
     id,
@@ -75,7 +82,7 @@ function RoomItem({
 
     return (
         <Selectable id={key}>
-            <mesh
+            <group
                 name={name}
                 position={position}
                 rotation={rotation}
@@ -115,9 +122,9 @@ function RoomItem({
                     point.add(current.offset);
                     onDrag(id, {
                         position: [
-                            clampToFloor(point.x),
+                            clamp(point.x, FLOOR.minX, FLOOR.maxX),
                             transform.position[1],
-                            clampToFloor(point.z),
+                            clamp(point.z, FLOOR.minZ, FLOOR.maxZ),
                         ],
                         rotation,
                         scale,
@@ -126,11 +133,8 @@ function RoomItem({
                 onPointerUp={end}
                 onPointerCancel={end}
             >
-                <boxGeometry args={[1, 1, 1]} />
-                <meshStandardMaterial
-                    color={selected === key ? '#d9a441' : '#8a8f98'}
-                />
-            </mesh>
+                <StudioPiece selected={selected === key} />
+            </group>
         </Selectable>
     );
 }
@@ -171,26 +175,25 @@ export default function RoomCanvas({
             policy={consented ? saveDataConsentPolicy : undefined}
             onDecision={onDecision}
             onReady={onReady}
+            controls="none"
+            camera={STUDIO_CAMERA}
         >
-            <ambientLight intensity={0.6} />
-            <directionalLight position={[4, 6, 3]} intensity={1.2} />
-            {/* The floor sits half a unit down, so a unit cube at the
-                origin rests on it. */}
-            <gridHelper
-                args={[10, 10, '#9ca3af', '#d1d5db']}
-                position={[0, -0.5, 0]}
-            />
-            {objects.map((object) => (
-                <RoomItem
-                    key={object.id}
-                    id={object.id}
-                    name={object.name}
-                    transform={object.transform}
-                    onDragStart={onDragStart}
-                    onDrag={onDrag}
-                    onDrop={onDrop}
-                />
-            ))}
+            <StudioControls />
+            {/* The floor is at y 0: an object's position is the foot of
+                its plinth. */}
+            <StudioRoom>
+                {objects.map((object) => (
+                    <RoomItem
+                        key={object.id}
+                        id={object.id}
+                        name={object.name}
+                        transform={object.transform}
+                        onDragStart={onDragStart}
+                        onDrag={onDrag}
+                        onDrop={onDrop}
+                    />
+                ))}
+            </StudioRoom>
         </Space>
     );
 }
