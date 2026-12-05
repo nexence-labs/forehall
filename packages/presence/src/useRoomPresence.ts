@@ -46,6 +46,7 @@ export function useRoomPresence(
             onState: setState,
             onMembers: setMembers,
             onMove: (move) => latest.current.onMove?.(move),
+            onColour: (colour) => latest.current.onColour?.(colour),
             onPreview: (preview) => latest.current.onPreview?.(preview),
             onResync: () => latest.current.onResync?.(),
         });
