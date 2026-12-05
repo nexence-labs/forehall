@@ -16,6 +16,9 @@ return [
         'name' => 'forehall.rooms.show',
         // PUT {prefix}/{room}/objects/{object}: moves one object.
         'move_name' => 'forehall.rooms.objects.move',
+        // PUT {prefix}/{room}/objects/{object}/colour: sets one object's
+        // palette colour (clay, moss, ink, sand, rose or chalk).
+        'colour_name' => 'forehall.rooms.objects.colour',
     ],
 
     /*

@@ -64,10 +64,16 @@ Pass your own Echo instance. This package never creates one or reads
   background, and when the page comes back from the back-forward cache, it
   calls `onResync` so you can fetch the room again. The server is the truth.
 - **Ordering.** Each object has a revision that the server counts up on
-  every move. Moves no newer than the revision the client holds are
+  every move and colour change. Moves no newer than the revision the client holds are
   ignored, so late or repeated events can't undo a newer move. Previews of a
   drag that started before the latest saved move are ignored too, as are
   previews that arrive out of order.
+- **Colour.** `onColour` gets saved colour changes (`.object.coloured`). A
+  colour is a palette token only (`PALETTE`: `clay`, `moss`, `ink`, `sand`,
+  `rose`, `chalk`; new objects are `clay`, `DEFAULT_COLOUR`); anything else
+  is dropped. Colour changes count up the same revision as moves, so a stale
+  colour change or move is ignored whichever came first. After your own
+  `PUT …/colour`, pass the response to `acceptColour(...)`.
 - **Validation.** Every incoming move and preview is checked: anything
   malformed or non-finite is dropped, and positions and scales beyond the
   bounds (the same defaults as `forehall/laravel`) are clamped.

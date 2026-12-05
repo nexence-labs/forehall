@@ -4,6 +4,7 @@ export {
     createRoomPresence,
     type EchoLike,
     type Member,
+    type ObjectColour,
     type ObjectMove,
     type ObjectPreview,
     type PresenceChannelLike,
@@ -11,6 +12,13 @@ export {
     type RoomPresence,
     type RoomPresenceOptions,
 } from './presence.js';
+
+export {
+    DEFAULT_COLOUR,
+    PALETTE,
+    parsePaletteToken,
+    type PaletteToken,
+} from './palette.js';
 
 export {
     DEFAULT_BOUNDS,

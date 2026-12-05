@@ -3,6 +3,7 @@
 namespace Forehall\Laravel;
 
 use Forehall\Laravel\Broadcasting\RoomChannel;
+use Forehall\Laravel\Http\Controllers\ColourRoomObject;
 use Forehall\Laravel\Http\Controllers\MoveRoomObject;
 use Forehall\Laravel\Http\Controllers\ShowRoom;
 use Forehall\Laravel\Models\Room;
@@ -89,10 +90,12 @@ class ForehallServiceProvider extends ServiceProvider
         $name = config('forehall.routes.name', 'forehall.rooms.show');
         /** @var string $moveName */
         $moveName = config('forehall.routes.move_name', 'forehall.rooms.objects.move');
+        /** @var string $colourName */
+        $colourName = config('forehall.routes.colour_name', 'forehall.rooms.objects.colour');
 
         Route::middleware($middleware)
             ->prefix($prefix)
-            ->group(function () use ($name, $moveName): void {
+            ->group(function () use ($name, $moveName, $colourName): void {
                 Route::get('{room}', ShowRoom::class)->name($name);
 
                 // Scoped: the object must belong to the room in the URL.
@@ -100,6 +103,12 @@ class ForehallServiceProvider extends ServiceProvider
                     ->middleware('throttle:forehall-moves')
                     ->scopeBindings()
                     ->name($moveName);
+
+                // Shares the move rate limit: both change the same object.
+                Route::put('{room}/objects/{object}/colour', ColourRoomObject::class)
+                    ->middleware('throttle:forehall-moves')
+                    ->scopeBindings()
+                    ->name($colourName);
             });
     }
 }

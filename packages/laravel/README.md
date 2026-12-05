@@ -18,7 +18,8 @@ Composer skips prereleases unless you name the version, as above.
   `Transform`: position, rotation in radians, and scale, each three finite
   numbers, stored as JSON).
 - **Migrations** for `forehall_rooms` and `forehall_room_objects` (with a
-  `revision` that counts each object's moves), loaded
+  `revision` that counts each object's moves and colour changes, and a
+  palette `colour`), loaded
   automatically. Publish them with `php artisan vendor:publish --tag=forehall-migrations`
   if you want copies.
 - **A default room.** `DefaultRoom::ensure()`, or
@@ -48,7 +49,8 @@ Composer skips prereleases unless you name the version, as above.
                     "rotation": [0, 0, 0],
                     "scale": [1, 1, 1]
                 },
-                "revision": 0
+                "revision": 0,
+                "colour": "clay"
             }
         ]
     }
@@ -80,6 +82,28 @@ and `sender` (an opaque participant id). Send Echo's socket id in the
 `X-Socket-ID` header to be left out: Inertia 3 doesn't send it for you. The
 event is broadcast straight away, so no queue worker is needed. If the
 broadcast fails, the move is still saved and the failure is logged.
+
+## Colour
+
+Each object has one `colour`, a palette token from `Forehall\Laravel\Palette`:
+`clay`, `moss`, `ink`, `sand`, `rose` or `chalk`. There is no free colour
+picker. New and existing objects are `clay`.
+
+`PUT /rooms/{room}/objects/{object}/colour` (named
+`forehall.rooms.objects.colour`, with the same middleware, `move` ability and
+rate limit as moves) takes `{"colour": "moss"}`. It refuses anything outside
+the palette with a 422, including other spellings such as `Clay`. Otherwise it
+saves the colour, adds one to the object's `revision` (the same counter moves
+use) and returns:
+
+```json
+{ "object": { "id": 1, "colour": "moss", "revision": 4 } }
+```
+
+Then it broadcasts `ObjectColoured` (as `.object.coloured`) with `object_id`,
+`colour`, `revision` and `sender`, in the same way as `ObjectMoved`. Because
+moves and colour changes share the revision, a client ignores either event
+when it is older than the revision it holds.
 
 ## Presence
 
