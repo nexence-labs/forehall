@@ -70,8 +70,12 @@ The starter's poster lists the room's objects as text.
   Reverb. Without it, rooms run in solo mode: moves still save, and others
   see them when they reload.
 - **WebGL2 only.** WebGPU isn't used yet.
-- **Bundle size.** The starter's room page loads about 434 KB of gzipped
-  JavaScript. CI reports it; there's no budget yet.
+- **Bundle size.** The starter's room page paints a light shell first, then
+  loads the 3D canvas (three.js, React Three Fiber, drei, `@forehall/space`)
+  as a lazy chunk. The budget is 150 KB gzipped for the shell and 300 KB for
+  the lazy 3D chunk. It is report-only: `pnpm size:room` (after
+  `pnpm starter:build`) prints both sizes and warns when one is over, but CI
+  won't fail on it until 0.1.0.
 - **English only**, and the APIs will change before 1.0.
 
 ## Development
