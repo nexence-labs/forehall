@@ -1,5 +1,7 @@
 // The three-step coach card (room look v2 appendix, section 7). The copy is
-// the appendix's, word for word. Only "the visitor is done with the tips" is
+// the appendix's, except where it named keyboard controls the room doesn't
+// have in 0.1 (Tab and Enter to select, + and − to zoom): it names the
+// controls that work instead, and the "Make it yours" button for keyboards. Only "the visitor is done with the tips" is
 // remembered, in this browser's localStorage; nothing goes to the server.
 
 export const TIPS_STORAGE_KEY = 'forehall.tips.v1';
@@ -9,11 +11,11 @@ export type TipStep = 1 | 2 | 3;
 export const TIP_STEPS: Record<TipStep, { heading: string; body: string }> = {
     1: {
         heading: 'Look around',
-        body: 'Drag to turn the room. Pinch, or use + and −, to zoom.',
+        body: 'Drag to turn the room. Scroll or pinch to zoom.',
     },
     2: {
         heading: 'Pick the vessel',
-        body: 'Click or tap the vessel on the plinth. With a keyboard, press Tab to reach it, then Enter.',
+        body: 'Click or tap the vessel on the plinth. With a keyboard, use the Make it yours button above the room.',
     },
     3: {
         heading: 'Make it yours',

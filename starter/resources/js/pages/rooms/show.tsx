@@ -620,15 +620,25 @@ export default function ShowRoom({ room, objects }: Props) {
                     <button
                         type="button"
                         aria-expanded={panelFor !== null}
-                        onClick={() =>
-                            setPanelFor((current) =>
-                                current !== null
-                                    ? null
-                                    : (selectedId.current ??
-                                      objects[0]?.id ??
-                                      null),
-                            )
-                        }
+                        onClick={() => {
+                            const opening = panelFor === null;
+                            setPanelFor(
+                                opening
+                                    ? (selectedId.current ??
+                                          objects[0]?.id ??
+                                          null)
+                                    : null,
+                            );
+                            // The keyboard way through step 2 of the tips.
+                            if (
+                                opening &&
+                                tips.kind === 'step' &&
+                                tips.step === 2
+                            ) {
+                                tipsEvent({ type: 'vessel-selected' });
+                                announce('Colour panel open. Step 3 of 3.');
+                            }
+                        }}
                         disabled={objects.length === 0}
                         className="min-h-11 rounded-md border border-input px-3 text-sm font-medium hover:bg-accent disabled:opacity-50"
                     >

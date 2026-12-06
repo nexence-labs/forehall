@@ -18,6 +18,16 @@ describe('TIP_STEPS', () => {
     });
 });
 
+describe('TIP_STEPS keyboard promises', () => {
+    it('names no key the room does not handle in 0.1', () => {
+        // @forehall/space handles only Escape for now (keyboard.ts); Tab to
+        // the vessel, Enter to select and + / − to zoom are not built yet.
+        for (const { body } of Object.values(TIP_STEPS)) {
+            expect(body).not.toMatch(/\bTab\b|\bEnter\b|\+|−/);
+        }
+    });
+});
+
 describe('nextTips', () => {
     it('starts on step 1 when shown, including again after it was done', () => {
         expect(nextTips({ kind: 'waiting' }, { type: 'show' })).toEqual(
