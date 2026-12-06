@@ -1,7 +1,15 @@
+import { CoachCard } from '@/components/room/coach-card';
 import { ColourPanel } from '@/components/room/colour-panel';
 import type { DragHandlers } from '@/components/room/room-canvas';
 import { RoomPoster } from '@/components/room/room-poster';
 import { createAnnouncer } from '@/lib/announcer';
+import {
+    nextTips,
+    rememberTipsDone,
+    tipsDone,
+    type Tips,
+    type TipsEvent,
+} from '@/lib/coach-tips';
 import {
     colourObject,
     type SavedColour as SavedColourReply,
@@ -223,6 +231,23 @@ export default function ShowRoom({ room, objects }: Props) {
         [announcer],
     );
 
+    // The coach card: waits for the scene, then three steps, then put away.
+    // Only "done" is remembered, in this browser.
+    const [tips, setTips] = useState<Tips>(() =>
+        tipsDone(browserStorage()) ? { kind: 'done' } : { kind: 'waiting' },
+    );
+    const tipsRef = useRef(tips);
+    useEffect(() => {
+        tipsRef.current = tips;
+        if (tips.kind === 'done') {
+            rememberTipsDone(browserStorage());
+        }
+    }, [tips]);
+    const tipsEvent = useCallback(
+        (event: TipsEvent) => setTips((current) => nextTips(current, event)),
+        [],
+    );
+
     const dropPreview = useCallback((id: number) => {
         window.clearTimeout(previewTimers.current.get(id));
         previewTimers.current.delete(id);
@@ -362,6 +387,20 @@ export default function ShowRoom({ room, objects }: Props) {
         }
     }, []);
 
+    // The card appears a second after the 3D scene can be used. The poster
+    // has nothing to drag or pick, so it gets no card.
+    const sceneReady = stage.kind === 'settled' && decided === 'canvas';
+    useEffect(() => {
+        if (!sceneReady || tips.kind !== 'waiting') {
+            return;
+        }
+        const timer = window.setTimeout(
+            () => tipsEvent({ type: 'show' }),
+            TIPS_DELAY_MS,
+        );
+        return () => window.clearTimeout(timer);
+    }, [sceneReady, tips.kind, tipsEvent]);
+
     const onChunkError = useCallback(
         () => setStage({ kind: 'held', hold: 'failed' }),
         [],
@@ -412,15 +451,22 @@ export default function ShowRoom({ room, objects }: Props) {
 
             if (id !== null) {
                 setPanelFor(id);
-                announce(
-                    `Vessel selected. Colour ${swatchFor(colourOfRef.current(id)).label}.`,
-                );
+                const tipsNow = tipsRef.current;
+                if (tipsNow.kind === 'step' && tipsNow.step === 2) {
+                    // Step 2 asked for this: move the card on, not focus.
+                    tipsEvent({ type: 'vessel-selected' });
+                    announce('Vessel selected. Step 3 of 3.');
+                } else {
+                    announce(
+                        `Vessel selected. Colour ${swatchFor(colourOfRef.current(id)).label}.`,
+                    );
+                }
             } else if (was !== null) {
                 setPanelFor(null);
                 announce('Selection cleared.');
             }
         },
-        [announce],
+        [announce, tipsEvent],
     );
 
     const chooseColour = (id: number, colour: PaletteToken) => {
@@ -429,6 +475,7 @@ export default function ShowRoom({ room, objects }: Props) {
         setOwnColour((current) => new Map(current).set(id, colour));
         setError(null);
         announce(`Colour changed to ${swatchFor(colour).label}.`);
+        tipsEvent({ type: 'colour-chosen' });
 
         // Only the newest choice for this object may clear what it shows.
         const clear = () => {
@@ -573,20 +620,39 @@ export default function ShowRoom({ room, objects }: Props) {
                     <button
                         type="button"
                         aria-expanded={panelFor !== null}
-                        onClick={() =>
-                            setPanelFor((current) =>
-                                current !== null
-                                    ? null
-                                    : (selectedId.current ??
-                                      objects[0]?.id ??
-                                      null),
-                            )
-                        }
+                        onClick={() => {
+                            const opening = panelFor === null;
+                            setPanelFor(
+                                opening
+                                    ? (selectedId.current ??
+                                          objects[0]?.id ??
+                                          null)
+                                    : null,
+                            );
+                            // The keyboard way through step 2 of the tips.
+                            if (
+                                opening &&
+                                tips.kind === 'step' &&
+                                tips.step === 2
+                            ) {
+                                tipsEvent({ type: 'vessel-selected' });
+                                announce('Colour panel open. Step 3 of 3.');
+                            }
+                        }}
                         disabled={objects.length === 0}
                         className="min-h-11 rounded-md border border-input px-3 text-sm font-medium hover:bg-accent disabled:opacity-50"
                     >
                         Make it yours
                     </button>
+                    {tips.kind === 'done' && sceneReady ? (
+                        <button
+                            type="button"
+                            onClick={() => tipsEvent({ type: 'show' })}
+                            className="min-h-11 rounded-md border border-input px-3 text-sm font-medium hover:bg-accent"
+                        >
+                            Show tips
+                        </button>
+                    ) : null}
                 </div>
                 {/* The panel docks beside the 3D view (below it on small
                     screens), so it never covers the vessel it colours. */}
@@ -616,6 +682,22 @@ export default function ShowRoom({ room, objects }: Props) {
                         ) : (
                             poster(stage.kind === 'held' ? stage.hold : null)
                         )}
+                        {tips.kind === 'step' && sceneReady ? (
+                            <CoachCard
+                                step={tips.step}
+                                compact={tips.step === 3 && panelFor !== null}
+                                onNext={() =>
+                                    tipsEvent({
+                                        type: 'next',
+                                        picked:
+                                            selectedId.current !== null ||
+                                            panelFor !== null,
+                                    })
+                                }
+                                onBack={() => tipsEvent({ type: 'back' })}
+                                onSkip={() => tipsEvent({ type: 'skip' })}
+                            />
+                        ) : null}
                     </div>
                     {panelFor !== null ? (
                         <ColourPanel
@@ -641,6 +723,18 @@ export default function ShowRoom({ room, objects }: Props) {
             </div>
         </>
     );
+}
+
+/** How long after the scene is ready the coach card appears. */
+const TIPS_DELAY_MS = 1000;
+
+/** localStorage, or undefined where the browser refuses it. */
+function browserStorage(): Storage | undefined {
+    try {
+        return typeof window === 'undefined' ? undefined : window.localStorage;
+    } catch {
+        return undefined;
+    }
 }
 
 ShowRoom.layout = (props: Props) => ({
