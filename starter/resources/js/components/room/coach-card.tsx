@@ -25,10 +25,24 @@ export type CoachCardProps = {
     onNext: () => void;
     onBack: () => void;
     onSkip: () => void;
+    /**
+     * Shrink to one row at the top of the 3D view on small screens: the
+     * colour panel is open below the view and says what to do, and the
+     * vessel sits low in the frame, so this keeps it in sight. Desktop is
+     * unchanged.
+     */
+    compact?: boolean;
 };
 
-export function CoachCard({ step, onNext, onBack, onSkip }: CoachCardProps) {
+export function CoachCard({
+    step,
+    onNext,
+    onBack,
+    onSkip,
+    compact = false,
+}: CoachCardProps) {
     const { heading, body } = TIP_STEPS[step];
+    const small = (classes: string) => (compact ? classes : '');
 
     return (
         <div
@@ -36,19 +50,23 @@ export function CoachCard({ step, onNext, onBack, onSkip }: CoachCardProps) {
             aria-modal="false"
             aria-labelledby="coach-card-heading"
             style={accentVars}
-            className="absolute inset-x-0 bottom-0 z-10 max-h-full overflow-y-auto overscroll-contain border-t border-black/10 bg-white p-4 text-[#1B1B1F] shadow-lg md:inset-x-auto md:bottom-4 md:left-1/2 md:max-h-[calc(100%-2rem)] md:w-96 md:-translate-x-1/2 md:rounded-xl md:border dark:border-white/10 dark:bg-[#14151A] dark:text-[#F2F2F4]"
+            className={`absolute inset-x-0 bottom-0 z-10 max-h-full overflow-y-auto overscroll-contain border-t border-black/10 bg-white p-4 text-[#1B1B1F] shadow-lg md:inset-x-auto md:bottom-4 md:left-1/2 md:max-h-[calc(100%-2rem)] md:w-96 md:-translate-x-1/2 md:rounded-xl md:border dark:border-white/10 dark:bg-[#14151A] dark:text-[#F2F2F4] ${small('max-md:top-0 max-md:bottom-auto max-md:flex max-md:items-center max-md:gap-3 max-md:border-t-0 max-md:border-b max-md:py-2')}`}
         >
-            <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
-                Step {step} of 3
-            </p>
-            <h2
-                id="coach-card-heading"
-                className="mt-1 text-base font-semibold"
+            <div className={small('max-md:min-w-0 max-md:flex-1')}>
+                <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
+                    Step {step} of 3
+                </p>
+                <h2
+                    id="coach-card-heading"
+                    className="mt-1 text-base font-semibold"
+                >
+                    {heading}
+                </h2>
+            </div>
+            <p className={`mt-1 text-sm ${small('max-md:hidden')}`}>{body}</p>
+            <div
+                className={`mt-3 flex justify-end gap-2 ${small('max-md:mt-0 max-md:shrink-0')}`}
             >
-                {heading}
-            </h2>
-            <p className="mt-1 text-sm">{body}</p>
-            <div className="mt-3 flex justify-end gap-2">
                 {step > 1 ? (
                     <button
                         type="button"
@@ -66,7 +84,7 @@ export function CoachCard({ step, onNext, onBack, onSkip }: CoachCardProps) {
                     {step === 3 ? 'Done' : 'Next'}
                 </button>
             </div>
-            <div className="mt-1 flex justify-end">
+            <div className={`mt-1 flex justify-end ${small('max-md:hidden')}`}>
                 <button
                     type="button"
                     onClick={onSkip}

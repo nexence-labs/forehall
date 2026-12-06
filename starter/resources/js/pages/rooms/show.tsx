@@ -685,6 +685,7 @@ export default function ShowRoom({ room, objects }: Props) {
                         {tips.kind === 'step' && sceneReady ? (
                             <CoachCard
                                 step={tips.step}
+                                compact={tips.step === 3 && panelFor !== null}
                                 onNext={() =>
                                     tipsEvent({
                                         type: 'next',
