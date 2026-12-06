@@ -29,7 +29,8 @@ export type Tips =
 
 export type TipsEvent =
     | { type: 'show' }
-    | { type: 'next' }
+    // picked: the vessel is already selected, or its colour panel is open.
+    | { type: 'next'; picked?: boolean }
     | { type: 'back' }
     | { type: 'skip' }
     | { type: 'vessel-selected' }
@@ -51,9 +52,16 @@ export function nextTips(tips: Tips, event: TipsEvent): Tips {
 
     switch (event.type) {
         case 'next':
-            return tips.step === 3
-                ? { kind: 'done' }
-                : { kind: 'step', step: (tips.step + 1) as TipStep };
+            if (tips.step === 3) {
+                return { kind: 'done' };
+            }
+            // Step 2 asks for the vessel to be picked. If it already is,
+            // that step is done: go on to step 3 rather than ask for a
+            // selection that can't change. (Back still shows step 2.)
+            if (tips.step === 1 && event.picked === true) {
+                return { kind: 'step', step: 3 };
+            }
+            return { kind: 'step', step: (tips.step + 1) as TipStep };
         case 'back':
             return tips.step === 1
                 ? tips

@@ -43,6 +43,24 @@ describe('nextTips', () => {
         expect(nextTips(step(1), { type: 'back' })).toEqual(step(1));
     });
 
+    it('skips step 2 when the vessel is already picked', () => {
+        expect(nextTips(step(1), { type: 'next', picked: true })).toEqual(
+            step(3),
+        );
+        expect(nextTips(step(1), { type: 'next', picked: false })).toEqual(
+            step(2),
+        );
+        // Back from step 3 still shows step 2, and Next from there goes on.
+        expect(nextTips(step(3), { type: 'back' })).toEqual(step(2));
+        expect(nextTips(step(2), { type: 'next', picked: true })).toEqual(
+            step(3),
+        );
+        // On step 3, Next is Done whatever is picked.
+        expect(nextTips(step(3), { type: 'next', picked: true })).toEqual({
+            kind: 'done',
+        });
+    });
+
     it('finishes on Done or Skip tips', () => {
         expect(nextTips(step(3), { type: 'next' })).toEqual({ kind: 'done' });
         expect(nextTips(step(1), { type: 'skip' })).toEqual({ kind: 'done' });
