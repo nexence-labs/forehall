@@ -246,10 +246,17 @@ function useBlobTexture(): DataTexture {
 
 /**
  * One room object as the studio shows it: a plinth on the floor, the vessel
- * on it, and a soft blob under the vessel. Selected, the vessel gets an
- * accent outline; its own colour never changes.
+ * on it, and a soft blob under the vessel. The vessel takes its palette
+ * colour (`#RRGGBB`, the same in light and dark). Selected, it gets an
+ * accent outline; selection never changes its colour.
  */
-export function StudioPiece({ selected }: { selected: boolean }) {
+export function StudioPiece({
+    selected,
+    colour,
+}: {
+    selected: boolean;
+    colour: string;
+}) {
     const palette = useContext(PaletteContext);
     const plinth = usePlinthGeometry();
     const vessel = useVesselGeometry();
@@ -283,7 +290,7 @@ export function StudioPiece({ selected }: { selected: boolean }) {
             </mesh>
             <mesh name="Vessel" geometry={vessel} position-y={top}>
                 <meshStandardMaterial
-                    color={palette.vessel}
+                    color={colour}
                     roughness={STUDIO_TOKENS.vessel.roughness}
                     metalness={0}
                 />
