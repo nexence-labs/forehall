@@ -6,7 +6,9 @@ import type { CSSProperties } from 'react';
 // The three-step coach card (room look v2 appendix, section 7). A non-modal
 // dialog: it never takes focus, so a visitor can keep using the room with it
 // open. Bottom-centre of the 3D view on desktop, a bottom sheet on small
-// screens, always on an opaque surface.
+// screens, always on an opaque surface. Never taller than the 3D view it
+// sits in (which shrinks when the colour panel opens on a small screen): it
+// scrolls instead of being cut off.
 
 const accentVars = {
     '--room-accent-light': roomLook.accent.light,
@@ -34,7 +36,7 @@ export function CoachCard({ step, onNext, onBack, onSkip }: CoachCardProps) {
             aria-modal="false"
             aria-labelledby="coach-card-heading"
             style={accentVars}
-            className="absolute inset-x-0 bottom-0 z-10 border-t border-black/10 bg-white p-4 text-[#1B1B1F] shadow-lg md:inset-x-auto md:bottom-4 md:left-1/2 md:w-96 md:-translate-x-1/2 md:rounded-xl md:border dark:border-white/10 dark:bg-[#14151A] dark:text-[#F2F2F4]"
+            className="absolute inset-x-0 bottom-0 z-10 max-h-full overflow-y-auto overscroll-contain border-t border-black/10 bg-white p-4 text-[#1B1B1F] shadow-lg md:inset-x-auto md:bottom-4 md:left-1/2 md:max-h-[calc(100%-2rem)] md:w-96 md:-translate-x-1/2 md:rounded-xl md:border dark:border-white/10 dark:bg-[#14151A] dark:text-[#F2F2F4]"
         >
             <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
                 Step {step} of 3
