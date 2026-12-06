@@ -8,7 +8,8 @@ import type { CSSProperties } from 'react';
 // open. Bottom-centre of the 3D view on desktop, a bottom sheet on small
 // screens, always on an opaque surface. Never taller than the 3D view it
 // sits in (which shrinks when the colour panel opens on a small screen): it
-// scrolls instead of being cut off.
+// scrolls instead of being cut off. Never wider than it either: with the
+// colour panel docked beside it, the view can be narrower than the card.
 
 const accentVars = {
     '--room-accent-light': roomLook.accent.light,
@@ -50,7 +51,7 @@ export function CoachCard({
             aria-modal="false"
             aria-labelledby="coach-card-heading"
             style={accentVars}
-            className={`absolute inset-x-0 bottom-0 z-10 max-h-full overflow-y-auto overscroll-contain border-t border-black/10 bg-white p-4 text-[#1B1B1F] shadow-lg md:inset-x-auto md:bottom-4 md:left-1/2 md:max-h-[calc(100%-2rem)] md:w-96 md:-translate-x-1/2 md:rounded-xl md:border dark:border-white/10 dark:bg-[#14151A] dark:text-[#F2F2F4] ${small('max-md:top-0 max-md:bottom-auto max-md:flex max-md:items-center max-md:gap-3 max-md:border-t-0 max-md:border-b max-md:py-2')}`}
+            className={`absolute inset-x-0 bottom-0 z-10 max-h-full overflow-y-auto overscroll-contain border-t border-black/10 bg-white p-4 text-[#1B1B1F] shadow-lg md:inset-x-auto md:bottom-4 md:left-1/2 md:max-h-[calc(100%-2rem)] md:w-96 md:max-w-[calc(100%-2rem)] md:-translate-x-1/2 md:rounded-xl md:border dark:border-white/10 dark:bg-[#14151A] dark:text-[#F2F2F4] ${small('max-md:top-0 max-md:bottom-auto max-md:flex max-md:items-center max-md:gap-3 max-md:border-t-0 max-md:border-b max-md:py-2')}`}
         >
             <div className={small('max-md:min-w-0 max-md:flex-1')}>
                 <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
