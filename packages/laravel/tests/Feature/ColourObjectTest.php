@@ -102,10 +102,21 @@ it('refuses an unknown or out-of-palette colour and saves and sends nothing', fu
     'unknown token' => ['teal'],
     'a hex colour' => ['#ff0000'],
     'a display name' => ['Clay'],
-    'padded' => [' clay'],
     'a number' => [1],
     'a list' => [['clay']],
 ]);
+
+it('takes a padded token as that token, because Laravel trims request strings', function () {
+    Event::fake([ObjectColoured::class]);
+    $object = paintedCube();
+
+    $this->actingAs(User::make())
+        ->putJson(colourUrl($object), ['colour' => ' moss '])
+        ->assertOk()
+        ->assertJsonPath('object.colour', 'moss');
+
+    expect($object->refresh()->colour)->toBe(Palette::Moss);
+});
 
 it('refuses a guest', function () {
     Event::fake([ObjectColoured::class]);
