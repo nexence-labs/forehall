@@ -27,6 +27,7 @@ function fakeEcho() {
     const left: string[] = [];
     let onStatus: ((status: string) => void) | undefined;
     let unbound = false;
+    let connects = 0;
 
     const echo: EchoLike = {
         join() {
@@ -66,6 +67,11 @@ function fakeEcho() {
                     unbound = true;
                 };
             },
+            pusher: {
+                connect() {
+                    connects += 1;
+                },
+            },
         },
     };
 
@@ -77,6 +83,7 @@ function fakeEcho() {
         latest: () => joins[joins.length - 1]!,
         status: (s: string) => onStatus?.(s),
         unbound: () => unbound,
+        connects: () => connects,
     };
 }
 
@@ -273,6 +280,91 @@ describe('reconnecting', () => {
 
         expect(fake.joins).toHaveLength(1);
         expect(fake.unbound()).toBe(true);
+    });
+});
+
+describe('retry', () => {
+    it('joins again at once, and resolves true when online', async () => {
+        const { fake, calls, presence } = setup({ connectTimeoutMs: 100 });
+        vi.advanceTimersByTime(100); // offline; the quiet retry is 1 s away
+
+        const result = presence.retry();
+        expect(fake.joins).toHaveLength(2);
+        expect(fake.left).toEqual(['forehall.rooms.default']);
+        expect(fake.connects()).toBe(1);
+
+        fake.latest().here!([ada]);
+        await expect(result).resolves.toBe(true);
+        expect(calls.states).toEqual(['offline', 'online']);
+
+        // The quiet retry it replaced never fires.
+        vi.advanceTimersByTime(60_000);
+        expect(fake.joins).toHaveLength(2);
+    });
+
+    it('resolves false when the attempt times out, and quiet retries go on from the start', async () => {
+        const { fake, presence } = setup({
+            connectTimeoutMs: 100,
+            backoff: { baseMs: 1000, maxMs: 30_000 },
+        });
+        vi.advanceTimersByTime(100 + 1000 + 100 + 2000 + 100); // well into back-off
+        const before = fake.joins.length;
+
+        const result = presence.retry();
+        vi.advanceTimersByTime(100);
+        await expect(result).resolves.toBe(false);
+        expect(presence.state()).toBe('offline');
+
+        vi.advanceTimersByTime(1000); // back-off starts again at base
+        expect(fake.joins).toHaveLength(before + 2);
+    });
+
+    it('resolves false when the join is refused', async () => {
+        const { fake, presence } = setup({ connectTimeoutMs: 100 });
+        vi.advanceTimersByTime(100);
+
+        const result = presence.retry();
+        fake.latest().error!(new Error('403'));
+
+        await expect(result).resolves.toBe(false);
+    });
+
+    it('waits for a join already under way instead of starting another', async () => {
+        const { fake, presence } = setup();
+
+        const first = presence.retry();
+        const second = presence.retry();
+        expect(fake.joins).toHaveLength(1);
+
+        fake.latest().here!([ada]);
+        await expect(first).resolves.toBe(true);
+        await expect(second).resolves.toBe(true);
+    });
+
+    it('resolves at once when online, with no Echo, or closed', async () => {
+        const online = setup();
+        online.fake.latest().here!([ada]);
+        await expect(online.presence.retry()).resolves.toBe(true);
+        expect(online.fake.joins).toHaveLength(1);
+
+        const solo = createRoomPresence({ echo: null, channel: 'x' });
+        await expect(solo.retry()).resolves.toBe(false);
+
+        const closed = setup({ connectTimeoutMs: 100 });
+        vi.advanceTimersByTime(100);
+        closed.presence.close();
+        await expect(closed.presence.retry()).resolves.toBe(false);
+        expect(closed.fake.joins).toHaveLength(1);
+    });
+
+    it('resolves false when closed mid-attempt', async () => {
+        const { presence } = setup({ connectTimeoutMs: 100 });
+        vi.advanceTimersByTime(100);
+
+        const result = presence.retry();
+        presence.close();
+
+        await expect(result).resolves.toBe(false);
     });
 });
 

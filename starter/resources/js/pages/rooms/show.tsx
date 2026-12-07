@@ -1,5 +1,6 @@
 import { CoachCard } from '@/components/room/coach-card';
 import { ColourPanel } from '@/components/room/colour-panel';
+import { PresenceBanner } from '@/components/room/presence-banner';
 import type { DragHandlers } from '@/components/room/room-canvas';
 import { RoomPoster } from '@/components/room/room-poster';
 import { createAnnouncer } from '@/lib/announcer';
@@ -18,6 +19,12 @@ import { createDragTracker } from '@/lib/drag-tracker';
 import { loadEcho, reverbKey } from '@/lib/echo-loader';
 import { moveObject, type SavedMove } from '@/lib/move-object';
 import {
+    bannerDismissed,
+    PRESENCE_BANNER,
+    RECONNECTED_MS,
+    rememberBannerDismissed,
+} from '@/lib/presence-banner';
+import {
     createLoadGate,
     initialHold,
     readGateFacts,
@@ -35,7 +42,7 @@ import {
     type PresenceState,
     type Transform,
 } from '@forehall/presence';
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import {
     Component,
     lazy,
@@ -126,28 +133,75 @@ class ChunkBoundary extends Component<
     }
 }
 
+function sessionStore(): Storage | undefined {
+    try {
+        return window.sessionStorage;
+    } catch {
+        return undefined;
+    }
+}
+
 function PresenceBar({
     state,
     members,
     error,
+    onTryAgain,
 }: {
     state: PresenceState;
     members: Member[];
     error: string | null;
+    onTryAgain: () => Promise<boolean>;
 }) {
+    const { isLocal } = usePage().props;
+    const [dismissed, setDismissed] = useState(() =>
+        bannerDismissed(sessionStore()),
+    );
+    // "Presence is on." for a few seconds after coming back from offline
+    // (not on the first connect). No animation, so nothing to reduce.
+    const [reconnected, setReconnected] = useState(false);
+    const [seen, setSeen] = useState({
+        state,
+        wasOffline: state === 'offline',
+    });
+
+    if (state !== seen.state) {
+        const back = state === 'online' && seen.wasOffline;
+        setSeen({
+            state,
+            wasOffline: state === 'offline' || (seen.wasOffline && !back),
+        });
+        setReconnected(back);
+    }
+
+    useEffect(() => {
+        if (!reconnected) {
+            return;
+        }
+
+        const timer = window.setTimeout(
+            () => setReconnected(false),
+            RECONNECTED_MS,
+        );
+
+        return () => window.clearTimeout(timer);
+    }, [reconnected]);
+
     return (
         <div className="flex flex-col gap-2 text-sm">
-            {state === 'offline' ? (
-                <div
-                    role="status"
-                    className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
-                >
-                    Presence is offline: you&apos;re in the room on your own.
-                    You can still move things and your moves are saved; others
-                    see them when they next load the room. Reconnecting in the
-                    background.
-                </div>
+            {state === 'offline' && !dismissed ? (
+                <PresenceBanner
+                    onTryAgain={onTryAgain}
+                    onDismiss={() => {
+                        rememberBannerDismissed(sessionStore());
+                        setDismissed(true);
+                    }}
+                    devHint={isLocal === true}
+                />
             ) : null}
+            {/* Always mounted, so screen readers hear it when it fills. */}
+            <p role="status" className={reconnected ? undefined : 'sr-only'}>
+                {reconnected ? PRESENCE_BANNER.reconnected : ''}
+            </p>
             {state === 'online' ? (
                 <p className="text-muted-foreground">
                     {members.length === 1
@@ -326,6 +380,26 @@ export default function ShowRoom({ room, objects }: Props) {
     });
     const { members, presence } = presenceNow;
     const state: PresenceState = echoLoading ? 'connecting' : presenceNow.state;
+
+    // The banner's "Try again". With no Echo (its chunk failed to load, or
+    // it couldn't start), load it again: a new Echo makes presence rejoin,
+    // and the banner goes once that join succeeds. With no Reverb key there
+    // is nothing to try.
+    const tryPresenceAgain = useCallback(async (): Promise<boolean> => {
+        if (echo !== null) {
+            return presence?.retry() ?? false;
+        }
+
+        const loaded = await loadEcho();
+
+        if (loaded === null) {
+            return false;
+        }
+
+        setEcho(loaded);
+
+        return true;
+    }, [echo, presence]);
 
     // One save in flight per object, so the server numbers this browser's
     // drags in the order they happened. The socket id is read when a save
@@ -615,7 +689,12 @@ export default function ShowRoom({ room, objects }: Props) {
         <>
             <Head title={room.name} />
             <div className="flex h-full flex-1 flex-col gap-4 p-4">
-                <PresenceBar state={state} members={members} error={error} />
+                <PresenceBar
+                    state={state}
+                    members={members}
+                    error={error}
+                    onTryAgain={tryPresenceAgain}
+                />
                 <div className="flex flex-wrap gap-2">
                     <button
                         type="button"

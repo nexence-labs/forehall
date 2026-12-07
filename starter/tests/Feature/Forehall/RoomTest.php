@@ -63,3 +63,16 @@ it('shows the room to every signed-in user, without anyone else in the props', f
         ->not->toContain('else@example.test')
         ->not->toContain('Someone Else');
 });
+
+it('flags a local app, for the room\'s developer hints only', function (string $env, bool $local) {
+    $this->app['env'] = $env;
+
+    $this->actingAs(User::factory()->create())
+        ->get('/rooms/default')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('isLocal', $local));
+})->with([
+    'local' => ['local', true],
+    'production' => ['production', false],
+    'testing' => ['testing', false],
+]);

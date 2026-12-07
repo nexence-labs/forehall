@@ -42,6 +42,8 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            // Only for developer hints (the room's "start Reverb" line).
+            'isLocal' => app()->isLocal(),
         ];
     }
 }

@@ -23,7 +23,9 @@ A Laravel 13, Inertia 3 and React 19 app that signs you in and puts you in a
   server first, and the server's copy wins.
 - **Solo mode.** If Reverb isn't running, a banner says presence is offline
   and the room keeps working: moves still save, and others see them when they
-  next load the room. It reconnects on its own when Reverb is back.
+  next load the room. It reconnects on its own when Reverb is back, or at once
+  with the banner's Try again. Locally (`APP_ENV=local`) the banner also says
+  how to start Reverb.
 - Where 3D can't or shouldn't run (no WebGL2, reduced motion, data saver, a
   slow connection, or frames too slow on every tier), the room shows a poster
   that lists what's in it as text.

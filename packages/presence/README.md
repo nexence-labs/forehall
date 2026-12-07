@@ -60,6 +60,10 @@ Pass your own Echo instance. This package never creates one or reads
   connection makes it `offline`. While offline it retries with doubling
   delays, capped at 30 s by default. Passing `echo: null` runs solo from the
   start.
+- **Try again.** `presence.retry()` joins again now instead of at the next
+  retry, and reconnects a Pusher-protocol socket straight away. It resolves
+  `true` once online and `false` when that attempt fails (or with no Echo),
+  for a button that says "Trying…" and then "Still offline.".
 - **Resync.** After every reconnect, when the tab returns from the
   background, and when the page comes back from the back-forward cache, it
   calls `onResync` so you can fetch the room again. The server is the truth.
