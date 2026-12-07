@@ -27,7 +27,8 @@ function fakeEcho() {
     const left: string[] = [];
     let onStatus: ((status: string) => void) | undefined;
     let unbound = false;
-    let connects = 0;
+    // The socket as Pusher sees it: `retry()` reconnects only when it isn't connected.
+    const socket = { state: 'unavailable', calls: [] as string[] };
 
     const echo: EchoLike = {
         join() {
@@ -68,8 +69,12 @@ function fakeEcho() {
                 };
             },
             pusher: {
+                connection: socket,
                 connect() {
-                    connects += 1;
+                    socket.calls.push('connect');
+                },
+                disconnect() {
+                    socket.calls.push('disconnect');
                 },
             },
         },
@@ -83,7 +88,7 @@ function fakeEcho() {
         latest: () => joins[joins.length - 1]!,
         status: (s: string) => onStatus?.(s),
         unbound: () => unbound,
-        connects: () => connects,
+        socket,
     };
 }
 
@@ -291,7 +296,9 @@ describe('retry', () => {
         const result = presence.retry();
         expect(fake.joins).toHaveLength(2);
         expect(fake.left).toEqual(['forehall.rooms.default']);
-        expect(fake.connects()).toBe(1);
+        // A stale attempt is dropped first: connect() alone does nothing
+        // while one runs.
+        expect(fake.socket.calls).toEqual(['disconnect', 'connect']);
 
         fake.latest().here!([ada]);
         await expect(result).resolves.toBe(true);
@@ -317,6 +324,19 @@ describe('retry', () => {
 
         vi.advanceTimersByTime(1000); // back-off starts again at base
         expect(fake.joins).toHaveLength(before + 2);
+    });
+
+    it('leaves a connected socket alone and only rejoins the channel', async () => {
+        const { fake, presence } = setup({ connectTimeoutMs: 100 });
+        vi.advanceTimersByTime(100);
+        fake.socket.state = 'connected';
+
+        const result = presence.retry();
+        expect(fake.socket.calls).toEqual([]);
+        expect(fake.joins).toHaveLength(2);
+
+        fake.latest().here!([ada]);
+        await expect(result).resolves.toBe(true);
     });
 
     it('resolves false when the join is refused', async () => {

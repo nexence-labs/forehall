@@ -61,7 +61,8 @@ Pass your own Echo instance. This package never creates one or reads
   delays, capped at 30 s by default. Passing `echo: null` runs solo from the
   start.
 - **Try again.** `presence.retry()` joins again now instead of at the next
-  retry, and reconnects a Pusher-protocol socket straight away. It resolves
+  retry, and reconnects a Pusher-protocol socket that isn't connected
+  straight away (dropping any stale attempt). It resolves
   `true` once online and `false` when that attempt fails (or with no Echo),
   for a button that says "Trying…" and then "Still offline.".
 - **Resync.** After every reconnect, when the tab returns from the

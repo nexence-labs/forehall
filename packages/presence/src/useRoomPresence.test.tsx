@@ -50,22 +50,29 @@ afterEach(() => {
     act(() => root.unmount());
 });
 
+const seen: UseRoomPresence[] = [];
+
+function Probe({
+    echo,
+    onResync,
+}: {
+    echo: EchoLike | null;
+    onResync: () => void;
+}) {
+    const result = useRoomPresence({
+        echo,
+        channel: 'forehall.rooms.default',
+        onResync,
+    });
+    useEffect(() => {
+        seen.push(result);
+    });
+    return null;
+}
+
 function mount(echo: EchoLike | null, onResync: () => void) {
-    const seen: UseRoomPresence[] = [];
-
-    function Probe() {
-        const result = useRoomPresence({
-            echo,
-            channel: 'forehall.rooms.default',
-            onResync,
-        });
-        useEffect(() => {
-            seen.push(result);
-        });
-        return null;
-    }
-
-    act(() => root.render(<Probe />));
+    seen.length = 0;
+    act(() => root.render(<Probe echo={echo} onResync={onResync} />));
 
     return seen;
 }
@@ -119,6 +126,24 @@ describe('useRoomPresence', () => {
         });
 
         expect(onResync).toHaveBeenCalledTimes(1);
+    });
+
+    it('is connecting, never the old offline, once Echo arrives', () => {
+        // Echo loads after the first paint: the page renders with null
+        // first. The render that brings Echo must not report the old
+        // Echo-less presence's offline (it would flash the banner).
+        const onResync = () => {};
+        mount(null, onResync);
+        seen.length = 0;
+
+        const echo = quietEcho();
+        act(() => root.render(<Probe echo={echo} onResync={onResync} />));
+
+        expect(seen.map((result) => result.state)).not.toContain('offline');
+        expect(seen.at(-1)!.state).toBe('connecting');
+
+        act(() => echo.here!([]));
+        expect(seen.at(-1)!.state).toBe('online');
     });
 
     it('leaves the channel on unmount', () => {

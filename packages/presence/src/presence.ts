@@ -70,7 +70,11 @@ export interface EchoLike {
     connector: {
         onConnectionChange?(callback: (status: string) => void): () => void;
         /** Pusher-protocol connectors: used by `retry()` to reconnect now. */
-        pusher?: { connect?(): void };
+        pusher?: {
+            connect?(): void;
+            disconnect?(): void;
+            connection?: { state?: string };
+        };
     };
 }
 
@@ -625,9 +629,17 @@ export function createRoomPresence(options: RoomPresenceOptions): RoomPresence {
             attempt = 0;
 
             try {
-                // Pusher waits out its own back-off before it reconnects
-                // the socket; ask it to go now. A no-op when connected.
-                echo.connector.pusher?.connect?.();
+                // After an outage Pusher keeps a stale attempt running (or
+                // waits out its back-off), and connect() does nothing while
+                // one runs. So unless the socket is connected, drop that
+                // attempt and connect afresh. Pusher keeps the channels and
+                // subscribes them again once connected.
+                const pusher = echo.connector.pusher;
+
+                if (pusher?.connection?.state !== 'connected') {
+                    pusher?.disconnect?.();
+                    pusher?.connect?.();
+                }
             } catch {
                 // The join below still times out and settles this call.
             }
