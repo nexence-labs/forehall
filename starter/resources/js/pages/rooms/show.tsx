@@ -382,9 +382,30 @@ export default function ShowRoom({ room, objects }: Props) {
     const state: PresenceState = echoLoading ? 'connecting' : presenceNow.state;
 
     // The banner's "Try again". With no Echo (its chunk failed to load, or
-    // it couldn't start), load it again: a new Echo makes presence rejoin,
-    // and the banner goes once that join succeeds. With no Reverb key there
-    // is nothing to try.
+    // it couldn't start), load it again. A new Echo makes useRoomPresence
+    // start a new presence, so the answer is that presence's first join:
+    // `rejoin` waits for it, and meanwhile the banner stays up ("Trying…")
+    // rather than going while it connects. With no Reverb key there is
+    // nothing to try.
+    const [rejoining, setRejoining] = useState(false);
+    const rejoin = useRef<((online: boolean) => void) | null>(null);
+
+    useEffect(() => {
+        const resolve = rejoin.current;
+
+        // Only `presence` as a dependency: when `echo` changes, this render
+        // still holds the old, closed presence; the new one comes next.
+        if (resolve === null || presence === null) {
+            return;
+        }
+
+        rejoin.current = null;
+        void presence.retry().then((online) => {
+            setRejoining(false);
+            resolve(online);
+        });
+    }, [presence]);
+
     const tryPresenceAgain = useCallback(async (): Promise<boolean> => {
         if (echo !== null) {
             return presence?.retry() ?? false;
@@ -396,10 +417,16 @@ export default function ShowRoom({ room, objects }: Props) {
             return false;
         }
 
+        const joined = new Promise<boolean>((resolve) => {
+            rejoin.current = resolve;
+        });
+        setRejoining(true);
         setEcho(loaded);
 
-        return true;
+        return joined;
     }, [echo, presence]);
+    const barState: PresenceState =
+        rejoining && state === 'connecting' ? 'offline' : state;
 
     // One save in flight per object, so the server numbers this browser's
     // drags in the order they happened. The socket id is read when a save
@@ -690,7 +717,7 @@ export default function ShowRoom({ room, objects }: Props) {
             <Head title={room.name} />
             <div className="flex h-full flex-1 flex-col gap-4 p-4">
                 <PresenceBar
-                    state={state}
+                    state={barState}
                     members={members}
                     error={error}
                     onTryAgain={tryPresenceAgain}
