@@ -69,6 +69,12 @@ export interface EchoLike {
     socketId(): string | undefined;
     connector: {
         onConnectionChange?(callback: (status: string) => void): () => void;
+        /** Pusher-protocol connectors: used by `retry()` to reconnect now. */
+        pusher?: {
+            connect?(): void;
+            disconnect?(): void;
+            connection?: { state?: string };
+        };
     };
 }
 
@@ -134,6 +140,13 @@ export type RoomPresence = {
     cancelPreview(objectId: number): void;
     /** Ask the app to fetch the room's state again (`onResync`). */
     resync(): void;
+    /**
+     * Try to join again now, rather than at the next retry, for a "Try
+     * again" button. Resolves true once online, false when this attempt
+     * fails (or there is no Echo, or it is closed). Quiet retries go on
+     * either way.
+     */
+    retry(): Promise<boolean>;
     /** For the `X-Socket-ID` header on move requests, so the mover is left out. */
     socketId(): string | undefined;
     close(): void;
@@ -225,6 +238,16 @@ export function createRoomPresence(options: RoomPresenceOptions): RoomPresence {
     let channel: PresenceChannelLike | null = null;
     let closed = false;
     let unbindConnection: (() => void) | undefined;
+    // retry() callers waiting for the current attempt to end.
+    let waiting: Array<(online: boolean) => void> = [];
+
+    function settle(online: boolean): void {
+        const done = waiting;
+        waiting = [];
+        for (const resolve of done) {
+            resolve(online);
+        }
+    }
 
     function setState(next: PresenceState): void {
         if (state !== next) {
@@ -246,6 +269,8 @@ export function createRoomPresence(options: RoomPresenceOptions): RoomPresence {
             members = new Map();
             emitMembers();
         }
+
+        settle(false);
     }
 
     function goOnline(list: unknown[]): void {
@@ -269,6 +294,7 @@ export function createRoomPresence(options: RoomPresenceOptions): RoomPresence {
 
         setState('online');
         emitMembers();
+        settle(true);
 
         // Moves saved before this join never reach this client: between
         // the page load and the first join, or while the connection was
@@ -579,6 +605,50 @@ export function createRoomPresence(options: RoomPresenceOptions): RoomPresence {
                 options.onResync?.();
             }
         },
+        retry() {
+            if (closed || echo === null) {
+                return Promise.resolve(false);
+            }
+
+            if (state === 'online') {
+                return Promise.resolve(true);
+            }
+
+            const result = new Promise<boolean>((resolve) => {
+                waiting.push(resolve);
+            });
+
+            // A join already under way (connecting, or a retry in flight)
+            // answers this call too.
+            if (connectTimer !== undefined) {
+                return result;
+            }
+
+            clearTimeout(retryTimer);
+            retryTimer = undefined;
+            attempt = 0;
+
+            try {
+                // After an outage Pusher keeps a stale attempt running (or
+                // waits out its back-off), and connect() does nothing while
+                // one runs. So unless the socket is connected, drop that
+                // attempt and connect afresh. Pusher keeps the channels and
+                // subscribes them again once connected.
+                const pusher = echo.connector.pusher;
+
+                if (pusher?.connection?.state !== 'connected') {
+                    pusher?.disconnect?.();
+                    pusher?.connect?.();
+                }
+            } catch {
+                // The join below still times out and settles this call.
+            }
+
+            leaveChannel();
+            join();
+
+            return result;
+        },
         socketId() {
             try {
                 return echo?.socketId() ?? undefined;
@@ -594,6 +664,7 @@ export function createRoomPresence(options: RoomPresenceOptions): RoomPresence {
             pendingPreviews.clear();
             unbindConnection?.();
             leaveChannel();
+            settle(false);
         },
     };
 }

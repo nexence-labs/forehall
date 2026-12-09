@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
     createRoomPresence,
+    type EchoLike,
     type Member,
     type PresenceState,
     type RoomPresence,
@@ -24,9 +25,19 @@ export type UseRoomPresence = {
 export function useRoomPresence(
     options: Omit<RoomPresenceOptions, 'onState' | 'onMembers'>,
 ): UseRoomPresence {
-    const [state, setState] = useState<PresenceState>(
-        options.echo === null ? 'offline' : 'connecting',
-    );
+    // The state, with the Echo and channel it belongs to. Between a change
+    // of either and the effect that joins again, the old presence's state
+    // (say `offline`, while Echo was still loading) is stale: report what a
+    // new presence starts as instead.
+    const [tagged, setTagged] = useState<{
+        echo: EchoLike | null;
+        channel: string;
+        state: PresenceState;
+    }>(() => ({
+        echo: options.echo,
+        channel: options.channel,
+        state: initialState(options.echo),
+    }));
     const [members, setMembers] = useState<Member[]>([]);
     const [presence, setPresence] = useState<RoomPresence | null>(null);
     const latest = useRef(options);
@@ -43,7 +54,7 @@ export function useRoomPresence(
             ...current,
             echo,
             channel,
-            onState: setState,
+            onState: (next) => setTagged({ echo, channel, state: next }),
             onMembers: setMembers,
             onMove: (move) => latest.current.onMove?.(move),
             onColour: (colour) => latest.current.onColour?.(colour),
@@ -51,7 +62,7 @@ export function useRoomPresence(
             onResync: () => latest.current.onResync?.(),
         });
 
-        setState(created.state());
+        setTagged({ echo, channel, state: created.state() });
         setMembers(created.members());
         setPresence(created);
 
@@ -83,5 +94,14 @@ export function useRoomPresence(
         };
     }, [echo, channel]);
 
+    const state =
+        tagged.echo === echo && tagged.channel === channel
+            ? tagged.state
+            : initialState(echo);
+
     return { state, members, presence };
+}
+
+function initialState(echo: EchoLike | null): PresenceState {
+    return echo === null ? 'offline' : 'connecting';
 }
