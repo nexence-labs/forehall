@@ -138,12 +138,13 @@ Light and dark follow the appearance setting. The colours are in
 `resources/js/rooms/default.tsx`. The look's options live in
 `resources/js/forehall.config.ts`:
 
-- **`signature`**: the piece that makes the room yours. `false` (the
-  default) or `{ kind: 'none' }` is the plain studio, with no signature
-  piece. `{ kind: 'arch' }` adds the Nexence arch: 2.6 m wide, 3.1 m to the
-  crown, 0.25 m deep, standing 0.7 m in front of the wall, in the accent
-  colour (one mesh, about 1,100 triangles, one draw call). Pass
-  `arch: { width, height, thickness, depth, z }` to resize or move it.
+- **`signature`**: the piece that makes the room yours. On by default:
+  `{ kind: 'arch' }` is the Nexence arch, 2.6 m wide, 3.1 m to the crown,
+  0.25 m deep, standing 0.7 m in front of the wall, in the accent colour
+  (one mesh, about 1,100 triangles, one draw call). Pass
+  `arch: { width, height, thickness, depth, z }` to resize or move it. To
+  turn it off, set `signature: false` (or `{ kind: 'none' }`) for the plain
+  studio, with no signature piece.
   `{ kind: 'custom', component }` renders your own R3F component inside the
   scene, given the current `accent`; wrap it in `React.lazy` so three.js
   stays out of the page shell. The arch is decorative: it takes no clicks.
@@ -151,10 +152,11 @@ Light and dark follow the appearance setting. The colours are in
   styles the room's panels. It stays when the signature is off. An accent
   pair without enough contrast (3:1 on the wall, 4.5:1 for text on it)
   prints a warning in the browser console; the room still renders.
-- **`intro`**: `true` eases the camera in when the room first appears: it
-  starts 1.3 times further out and settles on the default view over 1.5 s.
-  It's skipped for visitors who prefer reduced motion, and stops as soon as
-  the visitor presses on the room or zooms. Off by default.
+- **`intro`**: on by default (`true`), it eases the camera in when the room
+  first appears: it starts 1.3 times further out and settles on the default
+  view over 1.5 s. It's skipped for visitors who prefer reduced motion, and
+  stops as soon as the visitor presses on the room or zooms. Set
+  `intro: false` to turn it off.
 
 Every material is a `MeshStandardMaterial` with metalness 0, with one
 exception: the selection outline is drei's `<Outlines>` (an inverted hull
