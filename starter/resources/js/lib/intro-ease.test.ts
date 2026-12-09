@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { roomLook } from '../forehall.config';
 import {
     defaultDistance,
     easeOutCubic,
@@ -57,6 +58,18 @@ describe('intro ease', () => {
 });
 
 describe('shouldPlayIntro', () => {
+    it('plays for the shipped config', () => {
+        expect(
+            shouldPlayIntro({ enabled: roomLook.intro, reducedMotion: false }),
+        ).toBe(true);
+    });
+
+    it('is skipped for reduced motion with the shipped config', () => {
+        expect(
+            shouldPlayIntro({ enabled: roomLook.intro, reducedMotion: true }),
+        ).toBe(false);
+    });
+
     it('plays when on and motion is fine', () => {
         expect(shouldPlayIntro({ enabled: true, reducedMotion: false })).toBe(
             true,
