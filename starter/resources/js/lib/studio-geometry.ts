@@ -323,3 +323,97 @@ export const STUDIO_ORBIT = {
     maxDistance: 7,
     dampingFactor: 0.08,
 };
+
+/** The arch's size and place, in metres. */
+export type ArchSize = {
+    /** Outer width, side to side. */
+    width: number;
+    /** Height of the crown, from the floor. */
+    height: number;
+    /** Width of each leg and of the band over the opening. */
+    thickness: number;
+    /** Front to back. */
+    depth: number;
+    /** Where the arch's centre stands (Z, negative: towards the wall). */
+    z: number;
+};
+
+/**
+ * The Nexence arch: 2.6 m wide outside, 2.0 m inside, 3.1 m to the crown,
+ * 0.25 m deep, standing 0.7 m in front of the wall's base. Its feet go into
+ * the cove.
+ */
+export const DEFAULT_ARCH: ArchSize = {
+    width: 2.6,
+    height: 3.1,
+    thickness: 0.3,
+    depth: 0.25,
+    z: -1.8,
+};
+
+/** Points on each half-circle of the arch. */
+export const ARCH_CURVE_SEGMENTS = 32;
+
+/** The small rounded edge on the arch, in metres, and its steps. */
+export const ARCH_BEVEL = { size: 0.012, segments: 3 };
+
+/** The arch must stay at or under this many triangles (one draw call). */
+export const ARCH_TRIANGLE_BUDGET = 1500;
+
+/**
+ * The arch's front outline, as [x, y] pairs in a single closed loop: up the
+ * outer left leg, over the outer half-circle, down the outer right leg,
+ * across the right foot, up the inner right leg, back over the inner
+ * half-circle and down the inner left leg. The opening reaches the floor,
+ * so it is part of the outline rather than a separate hole. Legs are
+ * straight up to `height - width / 2`, where both half-circles start.
+ */
+export function archOutline(
+    size: ArchSize = DEFAULT_ARCH,
+    segments = ARCH_CURVE_SEGMENTS,
+): [number, number][] {
+    const outer = size.width / 2;
+    const inner = outer - size.thickness;
+    const spring = size.height - outer;
+
+    if (inner <= 0 || spring <= 0) {
+        throw new Error(
+            'The arch needs thickness under half its width, and height over half its width.',
+        );
+    }
+
+    const arc = (radius: number, from: number, to: number) =>
+        Array.from({ length: segments + 1 }, (_, i): [number, number] => {
+            const angle = from + ((to - from) * i) / segments;
+
+            return [
+                radius * Math.cos(angle),
+                spring + radius * Math.sin(angle),
+            ];
+        });
+
+    return [
+        [-outer, 0],
+        ...arc(outer, Math.PI, 0),
+        [outer, 0],
+        [inner, 0],
+        ...arc(inner, 0, Math.PI),
+        [-inner, 0],
+    ];
+}
+
+/**
+ * Triangles in the extruded arch (three's ExtrudeGeometry with a bevel):
+ * the front and back faces, plus the sides, which the bevel splits into
+ * `1 + 2 * bevelSegments` bands.
+ */
+export function archTriangles(
+    segments = ARCH_CURVE_SEGMENTS,
+    bevelSegments = ARCH_BEVEL.segments,
+): number {
+    const points = 2 * (segments + 1) + 4;
+    const faces = 2 * (points - 2);
+    const sides = points * 2 * (1 + 2 * bevelSegments);
+
+    return faces + sides;
+}

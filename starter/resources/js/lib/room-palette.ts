@@ -23,6 +23,9 @@ export const STUDIO_TOKENS = {
     vessel: { light: '#C8745A', dark: '#C8745A', roughness: 0.35 },
 } as const satisfies Record<string, SurfaceToken>;
 
+/** The arch takes the accent's colour; this is its surface. */
+export const ARCH_ROUGHNESS = 0.45;
+
 /** The default accent: selection outline, and later UI focus and buttons. */
 export const DEFAULT_ACCENT: ColorPair = { light: '#2F4BDB', dark: '#8FA3FF' };
 
