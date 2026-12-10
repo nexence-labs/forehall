@@ -1,6 +1,9 @@
 import { roomLook } from '@/forehall.config';
+import { buildArchGeometry } from '@/lib/arch-geometry';
+import { INTRO, introPosition, shouldPlayIntro } from '@/lib/intro-ease';
 import {
     accentWarnings,
+    ARCH_ROUGHNESS,
     SHELL_ROUGHNESS,
     STUDIO_TOKENS,
     studioPalette,
@@ -8,6 +11,7 @@ import {
     type Scheme,
     type StudioPalette,
 } from '@/lib/room-palette';
+import { resolveSignature } from '@/lib/room-signature';
 import {
     blobAlpha,
     buildShell,
@@ -18,6 +22,7 @@ import {
     STUDIO_CAMERA,
     STUDIO_ORBIT,
     vesselProfile,
+    type ArchSize,
     type Rgb,
 } from '@/lib/studio-geometry';
 import {
@@ -26,13 +31,16 @@ import {
     OrbitControls,
     Outlines,
 } from '@react-three/drei';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import {
     createContext,
+    Suspense,
     useContext,
     useEffect,
     useLayoutEffect,
     useMemo,
+    useRef,
+    useState,
     useSyncExternalStore,
     type ReactNode,
 } from 'react';
@@ -51,16 +59,19 @@ import {
 // (floor, cove and wall in one mesh), and for each room object a plinth
 // with the vessel on it and a soft contact blob. Lit by a one-off
 // environment and one directional light: no shadow maps, no post-processing,
-// no texture files. `roomLook.signature` is false, so there is no signature
-// piece. Part of the lazy 3D chunk: only components/room/room-canvas.tsx
-// imports this file.
+// no texture files. `roomLook.signature` adds a signature piece (the arch,
+// or your own); `roomLook.intro` eases the camera in when the room first
+// appears. Both are off by default. Part of the lazy 3D chunk: only
+// components/room/room-canvas.tsx imports this file.
 //
-// Draw calls: shell 1, and per object plinth, blob and vessel 3, plus the
-// selection outline (selected only) 1.
+// Draw calls: shell 1, the arch (when on) 1, and per object plinth, blob
+// and vessel 3, plus the selection outline (selected only) 1.
 
 for (const warning of accentWarnings(roomLook.accent)) {
     console.warn(`[forehall] ${warning}`);
 }
+
+const signature = resolveSignature(roomLook.signature);
 
 /** The vessel's selection outline, in metres. */
 const OUTLINE_THICKNESS = 0.012;
@@ -244,6 +255,44 @@ function useBlobTexture(): DataTexture {
     return texture;
 }
 
+/** Decorative: it takes no pointer events and isn't hit by raycasts. */
+function noRaycast(): void {}
+
+/** The Nexence arch, in the accent colour. One mesh, one draw call. */
+function Arch({ size, colour }: { size: ArchSize; colour: string }) {
+    const geometry = useMemo(() => buildArchGeometry(size), [size]);
+    useDisposed(geometry);
+
+    return (
+        <mesh name="Arch" geometry={geometry} raycast={noRaycast}>
+            <meshStandardMaterial
+                color={colour}
+                roughness={ARCH_ROUGHNESS}
+                metalness={0}
+            />
+        </mesh>
+    );
+}
+
+/** The signature piece roomLook.signature asks for, if any. */
+function SignaturePiece({ accent }: { accent: string }) {
+    switch (signature.kind) {
+        case 'arch':
+            return <Arch size={signature.arch} colour={accent} />;
+        case 'custom': {
+            const Custom = signature.component;
+
+            return (
+                <Suspense fallback={null}>
+                    <Custom accent={accent} />
+                </Suspense>
+            );
+        }
+        default:
+            return null;
+    }
+}
+
 /**
  * One room object as the studio shows it: a plinth on the floor, the vessel
  * on it, and a soft blob under the vessel. The vessel takes its palette
@@ -321,6 +370,81 @@ export function StudioControls() {
     );
 }
 
+function prefersReducedMotion(): boolean {
+    return (
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    );
+}
+
+type ControlsEvents = {
+    addEventListener(type: 'start', listener: () => void): void;
+    removeEventListener(type: 'start', listener: () => void): void;
+};
+
+/**
+ * The intro ease (`roomLook.intro`): on the first frame the camera starts
+ * 1.3 times further out than the default view and eases in over 1.5 s,
+ * along the same line, so the orbit limits hold throughout. It doesn't
+ * play for reduced motion, and stops where it is as soon as the visitor
+ * presses on the canvas or zooms.
+ */
+export function StudioIntro() {
+    const camera = useThree((state) => state.camera);
+    const controls = useThree(
+        (state) => state.controls,
+    ) as unknown as ControlsEvents | null;
+    const canvas = useThree((state) => state.gl.domElement);
+    const [play] = useState(() =>
+        shouldPlayIntro({
+            enabled: roomLook.intro,
+            reducedMotion: prefersReducedMotion(),
+        }),
+    );
+    const intro = useRef({ elapsed: 0, done: !play });
+
+    // Before the first frame, so the default view never flashes first.
+    useLayoutEffect(() => {
+        if (play) {
+            camera.position.set(...introPosition(0));
+        }
+    }, [play, camera]);
+
+    useEffect(() => {
+        if (!play) {
+            return;
+        }
+
+        const stop = () => {
+            intro.current.done = true;
+        };
+        canvas.addEventListener('pointerdown', stop);
+        canvas.addEventListener('wheel', stop, { passive: true });
+        controls?.addEventListener('start', stop);
+
+        return () => {
+            canvas.removeEventListener('pointerdown', stop);
+            canvas.removeEventListener('wheel', stop);
+            controls?.removeEventListener('start', stop);
+        };
+    }, [play, canvas, controls]);
+
+    useFrame((_, delta) => {
+        const state = intro.current;
+        if (state.done) {
+            return;
+        }
+
+        // A long first frame (or a hidden tab) shouldn't skip the ease.
+        state.elapsed += Math.min(delta, 0.1);
+        camera.position.set(...introPosition(state.elapsed));
+        if (state.elapsed >= INTRO.duration) {
+            state.done = true;
+        }
+    });
+
+    return null;
+}
+
 /**
  * The plain studio. `children` are the room's objects (StudioPiece), inside
  * the palette for the current light or dark scheme.
@@ -338,6 +462,7 @@ export function StudioRoom({ children }: { children: ReactNode }) {
             <NeutralTone />
             <StudioLights rig={palette.rig} />
             <Shell palette={palette} />
+            <SignaturePiece accent={palette.accent} />
             {children}
         </PaletteContext.Provider>
     );

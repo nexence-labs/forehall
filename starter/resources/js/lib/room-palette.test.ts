@@ -132,8 +132,9 @@ describe('accentWarnings', () => {
 });
 
 describe('roomLook', () => {
-    it('is the plain studio: no signature', () => {
+    it('is the plain studio: no signature, no intro', () => {
         expect(roomLook.signature).toBe(false);
+        expect(roomLook.intro).toBe(false);
     });
 
     it('keeps an accent that passes the contrast checks', () => {

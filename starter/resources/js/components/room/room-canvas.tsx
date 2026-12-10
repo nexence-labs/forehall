@@ -6,7 +6,12 @@ import {
     STUDIO_CAMERA,
 } from '@/lib/studio-geometry';
 import { swatchFor } from '@/lib/vessel-colours';
-import { StudioControls, StudioPiece, StudioRoom } from '@/rooms/default';
+import {
+    StudioControls,
+    StudioIntro,
+    StudioPiece,
+    StudioRoom,
+} from '@/rooms/default';
 import type { PaletteToken, Transform } from '@forehall/presence';
 import {
     defaultRendererPolicy,
@@ -204,6 +209,7 @@ export default function RoomCanvas({
             camera={STUDIO_CAMERA}
         >
             <StudioControls />
+            <StudioIntro />
             <SelectionReporter onSelect={onSelect} />
             {/* The floor is at y 0: an object's position is the foot of
                 its plinth. */}
