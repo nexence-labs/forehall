@@ -62,23 +62,34 @@ elements and hooks (`useFrame`, `useThree`).
 
 ## Props
 
-| Prop           | Default        | What it does                                                |
-| -------------- | -------------- | ----------------------------------------------------------- |
-| `poster`       | (required)     | HTML shown whenever the canvas isn't, and while it starts   |
-| `motion`       | `'full'`       | The visitor's choice: `full`, `lite` or `off`               |
-| `controls`     | `'orbit'`      | Orbit-and-click (drag to orbit, click to select), or `none` |
-| `camera`       | `[3,2,4]`, 50° | Starting position and field of view                         |
-| `devOverlay`   | `false`        | Shows tier, reason, renderer counts and frame time (p75)    |
-| `onDecision`   |                | Called with each canvas-or-poster decision                  |
-| `onReady`      |                | Called once the canvas has drawn its first frame            |
-| `policy`       |                | Replaces the renderer policy                                |
-| `tierSettings` |                | Per-tier pixel ratio and frame rate caps                    |
-| `facts`        |                | Device facts to use instead of reading the browser          |
-| `label`        |                | Accessible name for the scene                               |
+| Prop              | Default        | What it does                                                |
+| ----------------- | -------------- | ----------------------------------------------------------- |
+| `poster`          | (required)     | HTML shown whenever the canvas isn't, and while it starts   |
+| `motion`          | `'full'`       | The visitor's choice: `full`, `lite` or `off`               |
+| `controls`        | `'orbit'`      | Orbit-and-click (drag to orbit, click to select), or `none` |
+| `camera`          | `[3,2,4]`, 50° | Starting position and field of view                         |
+| `devOverlay`      | `false`        | Shows tier, reason, renderer counts and frame time (p75)    |
+| `onDecision`      |                | Called with each canvas-or-poster decision                  |
+| `onReady`         |                | Called once the canvas has drawn its first frame            |
+| `policy`          |                | Replaces the renderer policy                                |
+| `tierSettings`    |                | Per-tier pixel ratio and frame rate caps                    |
+| `facts`           |                | Device facts to use instead of reading the browser          |
+| `label`           |                | Accessible name for the scene                               |
+| `roleDescription` | `3D room`      | What screen readers call the focusable scene                |
 
 `Selectable` makes its children selectable by click; `useSelection()` reads
 and sets the selection. Clicking empty space or pressing Escape clears it.
-The rest of the keyboard map (`KEYBOARD_MAP`) is named but not wired up yet.
+
+While the canvas shows, the Space is one tab stop (Tab moves on out of it,
+never trapped). With it focused, Enter or Space selects the selected object,
+or else the first `Selectable`, as a click would. Escape clears the selection,
+or moves focus out of the Space when nothing is selected. `+` or `=` and `-`
+zoom by `ZOOM_STEP` (0.4 m), within the default controls' `minDistance` and
+`maxDistance`: the `orbit` preset, or your own controls with `makeDefault`.
+Keys typed into inputs, textareas, selects or contenteditable elements, and
+key presses with Ctrl, Cmd or Alt held, are left alone. The orbit and
+select-next keys in `KEYBOARD_MAP` are named but not wired up yet. Style the
+focus ring through `className` (it goes on the focusable element).
 
 The dev overlay flags frames over the v0.1 budget: 40 draw calls and 100k
 triangles (`FRAME_BUDGET`). It also shows the 75th-percentile time between
