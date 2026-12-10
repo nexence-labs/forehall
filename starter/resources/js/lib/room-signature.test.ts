@@ -1,10 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
+import { roomLook } from '../forehall.config';
 import { resolveSignature } from './room-signature';
 import { DEFAULT_ARCH } from './studio-geometry';
 
 const Custom = () => null;
 
 describe('resolveSignature', () => {
+    it('mounts the default arch for the shipped config', () => {
+        expect(resolveSignature(roomLook.signature)).toEqual({
+            kind: 'arch',
+            arch: DEFAULT_ARCH,
+        });
+    });
+
     it('mounts nothing for false', () => {
         expect(resolveSignature(false)).toEqual({ kind: 'none' });
     });
