@@ -1,4 +1,5 @@
 import type { PaletteToken } from '@forehall/presence';
+import type { Hold } from './room-gate';
 import type { SignatureChoice } from './room-signature';
 import { swatchFor } from './vessel-colours';
 
@@ -66,6 +67,20 @@ export function objectLines(
     }
 
     return lines;
+}
+
+/**
+ * Whether the room has finished loading, so the load announcement can be
+ * said: the 3D view drew its first frame or the renderer policy chose the
+ * poster (settled), or the device has no WebGL2, so the poster is all there
+ * is and nothing will settle it. A poster waiting for a click (Save-Data, a
+ * timeout) or a failed download is not loaded.
+ */
+export function roomHasLoaded(stage: { kind: string; hold?: Hold }): boolean {
+    return (
+        stage.kind === 'settled' ||
+        (stage.kind === 'held' && stage.hold === 'no-webgl')
+    );
 }
 
 /** What the live region says once the room has loaded. */

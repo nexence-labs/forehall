@@ -37,7 +37,11 @@ import {
     type Hold,
     type RoomQuery,
 } from '@/lib/room-gate';
-import { createLoadAnnouncement, objectLines } from '@/lib/room-objects';
+import {
+    createLoadAnnouncement,
+    objectLines,
+    roomHasLoaded,
+} from '@/lib/room-objects';
 import { resolveSignature } from '@/lib/room-signature';
 import { createSaveQueue } from '@/lib/save-queue';
 import { shownColour, swatchFor } from '@/lib/vessel-colours';
@@ -594,13 +598,14 @@ export default function ShowRoom({ room, objects }: Props) {
     const lines = objectLines(shown, signatureKind);
     const objectCount = lines.length;
 
-    // Said once, when the room has loaded (the 3D view, or the poster the
-    // renderer policy chose).
+    // Said once, when the room has loaded (the 3D view, the poster the
+    // renderer policy chose, or the no-WebGL poster).
+    const loaded = roomHasLoaded(stage);
     useEffect(() => {
-        if (stage.kind === 'settled') {
+        if (loaded) {
             announceLoad(objectCount);
         }
-    }, [stage.kind, objectCount, announceLoad]);
+    }, [loaded, objectCount, announceLoad]);
 
     /** The list's Select: the same as clicking the vessel. */
     const selectFromList = (id: number) => {

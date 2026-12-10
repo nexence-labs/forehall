@@ -5,6 +5,7 @@ import {
     lineText,
     loadAnnouncement,
     objectLines,
+    roomHasLoaded,
 } from './room-objects';
 
 const vessel = { id: 7, name: 'Cube', colour: 'clay' as const };
@@ -69,6 +70,24 @@ describe('loadAnnouncement', () => {
         expect(loadAnnouncement(1)).toBe(
             'Studio room loaded. 1 object. Press ? for keyboard help.',
         );
+    });
+});
+
+describe('roomHasLoaded', () => {
+    it('is loaded once the 3D view or the chosen poster settles', () => {
+        expect(roomHasLoaded({ kind: 'settled' })).toBe(true);
+    });
+
+    it('is loaded on the no-WebGL poster, which never settles', () => {
+        expect(roomHasLoaded({ kind: 'held', hold: 'no-webgl' })).toBe(true);
+    });
+
+    it('is not loaded while waiting, loading or after a failed download', () => {
+        expect(roomHasLoaded({ kind: 'pending' })).toBe(false);
+        expect(roomHasLoaded({ kind: 'loading' })).toBe(false);
+        expect(roomHasLoaded({ kind: 'held', hold: 'save-data' })).toBe(false);
+        expect(roomHasLoaded({ kind: 'held', hold: 'timeout' })).toBe(false);
+        expect(roomHasLoaded({ kind: 'held', hold: 'failed' })).toBe(false);
     });
 });
 
