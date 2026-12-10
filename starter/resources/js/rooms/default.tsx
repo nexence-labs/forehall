@@ -61,7 +61,7 @@ import {
 // environment and one directional light: no shadow maps, no post-processing,
 // no texture files. `roomLook.signature` adds a signature piece (the arch,
 // or your own); `roomLook.intro` eases the camera in when the room first
-// appears. Both are off by default. Part of the lazy 3D chunk: only
+// appears. Both are on by default. Part of the lazy 3D chunk: only
 // components/room/room-canvas.tsx imports this file.
 //
 // Draw calls: shell 1, the arch (when on) 1, and per object plinth, blob

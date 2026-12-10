@@ -38,9 +38,10 @@ export type Signature =
 
 export type RoomLook = {
     /**
-     * The signature piece. `false` (or `{ kind: 'none' }`) is the plain
-     * studio: shell, plinth and vessel, with no signature in the scene.
-     * `{ kind: 'arch' }` adds the Nexence arch in the accent colour.
+     * The signature piece. `{ kind: 'arch' }` (the default) adds the
+     * Nexence arch in the accent colour. `false` (or `{ kind: 'none' }`)
+     * turns it off: the plain studio, with shell, plinth and vessel and no
+     * signature in the scene.
      */
     signature: false | Signature;
     /**
@@ -52,14 +53,14 @@ export type RoomLook = {
     accent: ColorPair;
     /**
      * A 1.5 s camera ease into the default view when the room first
-     * appears. Skipped for visitors who prefer reduced motion, and as soon
-     * as the visitor drags or zooms.
+     * appears. On by default; `false` turns it off. Skipped for visitors
+     * who prefer reduced motion, and as soon as the visitor drags or zooms.
      */
     intro: boolean;
 };
 
 export const roomLook: RoomLook = {
-    signature: false,
+    signature: { kind: 'arch' },
     accent: DEFAULT_ACCENT,
-    intro: false,
+    intro: true,
 };
