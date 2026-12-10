@@ -24,6 +24,7 @@ import {
     RECONNECTED_MS,
     rememberBannerDismissed,
 } from '@/lib/presence-banner';
+import { markerCount } from '@/lib/presence-markers';
 import {
     createLoadGate,
     initialHold,
@@ -776,6 +777,7 @@ export default function ShowRoom({ room, objects }: Props) {
                                                 : null,
                                         )}
                                         objects={shown}
+                                        markers={markerCount(state, members)}
                                         overlay={query.overlay}
                                         consented={consented}
                                         onDecision={onDecision}
