@@ -59,6 +59,28 @@ function SelectionReporter({
     return null;
 }
 
+/** A request from outside the canvas to select an object, by id. */
+export type SelectRequest = { id: number; seq: number };
+
+/**
+ * Selects the requested object through Space's selection, the same as a
+ * click on it: the outline shows and SelectionReporter tells the page.
+ * Each new `seq` is a new request.
+ */
+function SelectionDriver({ request }: { request: SelectRequest | null }) {
+    const { select } = useSelection();
+    const seq = request?.seq;
+    const id = request?.id;
+
+    useEffect(() => {
+        if (id !== undefined) {
+            select(String(id));
+        }
+    }, [seq, id, select]);
+
+    return null;
+}
+
 export type DragHandlers = {
     onDragStart: (id: number) => void;
     onDrag: (id: number, transform: Transform) => void;
@@ -174,6 +196,8 @@ export type RoomCanvasProps = DragHandlers & {
     overlay: boolean;
     /** Called with the selected object's id, or null when none is. */
     onSelect: (id: number | null) => void;
+    /** Selects an object from outside, e.g. the object list's Select. */
+    selectRequest?: SelectRequest | null;
     /**
      * The visitor clicked "Load the 3D view": Save-Data no longer holds the
      * poster. Other checks still apply.
@@ -193,6 +217,7 @@ export default function RoomCanvas({
     onDecision,
     onReady,
     onSelect,
+    selectRequest = null,
     onDragStart,
     onDrag,
     onDrop,
@@ -211,6 +236,7 @@ export default function RoomCanvas({
             <StudioControls />
             <StudioIntro />
             <SelectionReporter onSelect={onSelect} />
+            <SelectionDriver request={selectRequest} />
             {/* The floor is at y 0: an object's position is the foot of
                 its plinth. */}
             <StudioRoom>

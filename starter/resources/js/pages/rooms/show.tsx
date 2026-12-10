@@ -1,8 +1,13 @@
 import { CoachCard } from '@/components/room/coach-card';
 import { ColourPanel } from '@/components/room/colour-panel';
+import { OBJECT_LIST_ID, ObjectList } from '@/components/room/object-list';
 import { PresenceBanner } from '@/components/room/presence-banner';
-import type { DragHandlers } from '@/components/room/room-canvas';
+import type {
+    DragHandlers,
+    SelectRequest,
+} from '@/components/room/room-canvas';
 import { RoomPoster } from '@/components/room/room-poster';
+import { roomLook } from '@/forehall.config';
 import { createAnnouncer } from '@/lib/announcer';
 import {
     nextTips,
@@ -32,6 +37,8 @@ import {
     type Hold,
     type RoomQuery,
 } from '@/lib/room-gate';
+import { createLoadAnnouncement, objectLines } from '@/lib/room-objects';
+import { resolveSignature } from '@/lib/room-signature';
 import { createSaveQueue } from '@/lib/save-queue';
 import { shownColour, swatchFor } from '@/lib/vessel-colours';
 import { show } from '@/routes/forehall/rooms';
@@ -75,6 +82,9 @@ type Props = {
 
 /** How long another client's drag preview stays without an update. */
 const PREVIEW_TTL_MS = 3000;
+
+/** Whether the room's signature piece renders, for the object list. */
+const signatureKind = resolveSignature(roomLook.signature, () => {}).kind;
 
 /**
  * Query options for checking the room by hand:
@@ -283,6 +293,14 @@ export default function ShowRoom({ room, objects }: Props) {
             }
         },
         [announcer],
+    );
+    const [announceLoad] = useState(() => createLoadAnnouncement(announce));
+
+    // The object list: always in the page, on screen once "List objects"
+    // is on. Its Select asks the 3D view to select, as a click does.
+    const [listOpen, setListOpen] = useState(false);
+    const [selectRequest, setSelectRequest] = useState<SelectRequest | null>(
+        null,
     );
 
     // The coach card: waits for the scene, then three steps, then put away.
@@ -548,6 +566,9 @@ export default function ShowRoom({ room, objects }: Props) {
     const onSelect = useCallback(
         (id: number | null) => {
             const was = selectedId.current;
+            if (id !== null && id === was) {
+                return; // Already selected (the list asked first).
+            }
             selectedId.current = id;
 
             if (id !== null) {
@@ -569,6 +590,27 @@ export default function ShowRoom({ room, objects }: Props) {
         },
         [announce, tipsEvent],
     );
+
+    const lines = objectLines(shown, signatureKind);
+    const objectCount = lines.length;
+
+    // Said once, when the room has loaded (the 3D view, or the poster the
+    // renderer policy chose).
+    useEffect(() => {
+        if (stage.kind === 'settled') {
+            announceLoad(objectCount);
+        }
+    }, [stage.kind, objectCount, announceLoad]);
+
+    /** The list's Select: the same as clicking the vessel. */
+    const selectFromList = (id: number) => {
+        if (selectedId.current === id) {
+            setPanelFor(id); // Selected already: open the panel again.
+        } else {
+            onSelect(id);
+        }
+        setSelectRequest((current) => ({ id, seq: (current?.seq ?? 0) + 1 }));
+    };
 
     const chooseColour = (id: number, colour: PaletteToken) => {
         const choice = (colourChoices.current.get(id) ?? 0) + 1;
@@ -750,6 +792,15 @@ export default function ShowRoom({ room, objects }: Props) {
                     >
                         Make it yours
                     </button>
+                    <button
+                        type="button"
+                        aria-expanded={listOpen}
+                        aria-controls={OBJECT_LIST_ID}
+                        onClick={() => setListOpen((open) => !open)}
+                        className="min-h-11 rounded-md border border-input px-3 text-sm font-medium hover:bg-accent"
+                    >
+                        List objects
+                    </button>
                     {tips.kind === 'done' && sceneReady ? (
                         <button
                             type="button"
@@ -781,6 +832,7 @@ export default function ShowRoom({ room, objects }: Props) {
                                         onDecision={onDecision}
                                         onReady={onReady}
                                         onSelect={onSelect}
+                                        selectRequest={selectRequest}
                                         {...handlers}
                                     />
                                 </Suspense>
@@ -815,6 +867,11 @@ export default function ShowRoom({ room, objects }: Props) {
                         />
                     ) : null}
                 </div>
+                <ObjectList
+                    lines={lines}
+                    open={listOpen}
+                    onSelect={selectFromList}
+                />
                 <div aria-live="polite" className="sr-only">
                     {announcement}
                 </div>
