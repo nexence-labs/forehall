@@ -13,6 +13,8 @@ export default defineConfig({
             'scripts/**/*.test.ts',
             // The starter's plain helpers (no Laravel or Vite needed).
             'starter/resources/js/lib/**/*.test.ts',
+            // Starter components that import only by relative path.
+            'starter/resources/js/components/**/*.test.tsx',
         ],
         environment: 'node',
     },
