@@ -193,6 +193,8 @@ export type RoomCanvasProps = DragHandlers & {
     /** Shown by Space while the canvas starts, and if it can't. */
     poster: ReactNode;
     objects: CanvasObject[];
+    /** Presence markers to show: one per other visitor, up to 8. */
+    markers: number;
     overlay: boolean;
     /** Called with the selected object's id, or null when none is. */
     onSelect: (id: number | null) => void;
@@ -212,6 +214,7 @@ export default function RoomCanvas({
     label,
     poster,
     objects,
+    markers,
     overlay,
     consented,
     onDecision,
@@ -239,7 +242,7 @@ export default function RoomCanvas({
             <SelectionDriver request={selectRequest} />
             {/* The floor is at y 0: an object's position is the foot of
                 its plinth. */}
-            <StudioRoom>
+            <StudioRoom markers={markers}>
                 {objects.map((object) => (
                     <RoomItem
                         key={object.id}

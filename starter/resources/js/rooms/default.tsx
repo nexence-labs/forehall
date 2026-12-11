@@ -1,6 +1,7 @@
 import { roomLook } from '@/forehall.config';
 import { buildArchGeometry } from '@/lib/arch-geometry';
 import { INTRO, introPosition, shouldPlayIntro } from '@/lib/intro-ease';
+import { buildMarkerMesh, showMarkers } from '@/lib/marker-mesh';
 import {
     accentWarnings,
     ARCH_ROUGHNESS,
@@ -64,8 +65,9 @@ import {
 // appears. Both are on by default. Part of the lazy 3D chunk: only
 // components/room/room-canvas.tsx imports this file.
 //
-// Draw calls: shell 1, the arch (when on) 1, and per object plinth, blob
-// and vessel 3, plus the selection outline (selected only) 1.
+// Draw calls: shell 1, the arch (when on) 1, the presence markers (when
+// anyone else is here) 1, and per object plinth, blob and vessel 3, plus the
+// selection outline (selected only) 1.
 
 for (const warning of accentWarnings(roomLook.accent)) {
     console.warn(`[forehall] ${warning}`);
@@ -294,6 +296,35 @@ function SignaturePiece({ accent }: { accent: string }) {
 }
 
 /**
+ * One small sphere per other visitor (up to 8), at fixed places in an arc
+ * behind the plinth: one InstancedMesh, one draw call, about 2,800
+ * triangles at the cap. Decorative: no pointer events, no raycasts, and no
+ * motion, so there is nothing to reduce.
+ */
+function PresenceMarkers({ count, colour }: { count: number; colour: string }) {
+    const mesh = useMemo(() => buildMarkerMesh(), []);
+
+    useEffect(
+        () => () => {
+            mesh.geometry.dispose();
+            mesh.material.dispose();
+            mesh.dispose();
+        },
+        [mesh],
+    );
+
+    useLayoutEffect(() => {
+        showMarkers(mesh, count);
+    }, [mesh, count]);
+
+    useLayoutEffect(() => {
+        mesh.material.color.set(colour);
+    }, [mesh, colour]);
+
+    return <primitive object={mesh} />;
+}
+
+/**
  * One room object as the studio shows it: a plinth on the floor, the vessel
  * on it, and a soft blob under the vessel. The vessel takes its palette
  * colour (`#RRGGBB`, the same in light and dark). Selected, it gets an
@@ -447,9 +478,16 @@ export function StudioIntro() {
 
 /**
  * The plain studio. `children` are the room's objects (StudioPiece), inside
- * the palette for the current light or dark scheme.
+ * the palette for the current light or dark scheme. `markers` is how many
+ * presence markers to show: one per other visitor, 0 when alone or offline.
  */
-export function StudioRoom({ children }: { children: ReactNode }) {
+export function StudioRoom({
+    markers = 0,
+    children,
+}: {
+    markers?: number;
+    children: ReactNode;
+}) {
     const scheme = useScheme();
     const palette = useMemo(
         () => studioPalette(scheme, roomLook.accent),
@@ -463,6 +501,7 @@ export function StudioRoom({ children }: { children: ReactNode }) {
             <StudioLights rig={palette.rig} />
             <Shell palette={palette} />
             <SignaturePiece accent={palette.accent} />
+            <PresenceMarkers count={markers} colour={palette.accent} />
             {children}
         </PaletteContext.Provider>
     );
