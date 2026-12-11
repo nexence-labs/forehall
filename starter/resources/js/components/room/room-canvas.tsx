@@ -1,3 +1,4 @@
+import { roomLook } from '@/forehall.config';
 import { withSaveDataConsent } from '@/lib/save-data-consent';
 import {
     clampToFloor,
@@ -21,7 +22,7 @@ import {
     type RendererDecision,
 } from '@forehall/space';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { Plane, Vector3 } from 'three';
 import type { PosterObject } from './room-poster';
 
@@ -38,6 +39,18 @@ const saveDataConsentPolicy = withSaveDataConsent(defaultRendererPolicy);
  * positions are clamped when shown, and dragging clamps too.
  */
 const FLOOR = floorBounds(DEFAULT_PLINTH.radius);
+
+/**
+ * The room's keyboard focus ring: 2 px in the accent, inside the view's
+ * rounded frame. accentWarnings checks the accent has 3:1 on the wall.
+ */
+const focusRing =
+    'outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--room-accent-light)] dark:focus-visible:outline-[var(--room-accent-dark)]';
+
+const accentVars = {
+    '--room-accent-light': roomLook.accent.light,
+    '--room-accent-dark': roomLook.accent.dark,
+} as CSSProperties;
 
 type Drag = { plane: Plane; offset: Vector3; pointerId: number };
 
@@ -228,6 +241,8 @@ export default function RoomCanvas({
     return (
         <Space
             label={label}
+            className={focusRing}
+            style={accentVars}
             poster={poster}
             devOverlay={overlay}
             policy={consented ? saveDataConsentPolicy : undefined}

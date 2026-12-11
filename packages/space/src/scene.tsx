@@ -2,6 +2,7 @@ import { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createFrameDriver } from './driver.js';
+import { isZoomableControls, zoomCamera } from './keyboard.js';
 import { useSelection } from './selection.js';
 import {
     createFrameTimes,
@@ -17,6 +18,9 @@ import { sceneTextureBytes, type ObjectLike } from './textures.js';
 
 export type ControlsPreset = 'orbit' | 'none';
 
+/** Zooms the camera by `delta` metres; false when there are no controls. */
+export type ZoomFn = (delta: number) => boolean;
+
 export type SpaceSceneProps = {
     children: ReactNode;
     fps: number;
@@ -30,6 +34,8 @@ export type SpaceSceneProps = {
     onStats?: (stats: RendererStats, selected: string | null) => void;
     /** Called once, when the first frame is drawn. */
     onReady?: () => void;
+    /** Filled with the zoom the keyboard uses while the scene is mounted. */
+    zoomRef?: { current: ZoomFn | null };
 };
 
 export function SpaceScene({
@@ -39,10 +45,12 @@ export function SpaceScene({
     onSlow,
     onStats,
     onReady,
+    zoomRef,
 }: SpaceSceneProps) {
     return (
         <>
             <FrameDriver fps={fps} onSlow={onSlow} />
+            {zoomRef ? <KeyboardZoom zoomRef={zoomRef} /> : null}
             {onReady ? <FirstFrame onReady={onReady} /> : null}
             {onStats ? <StatsProbe onStats={onStats} /> : null}
             {controls === 'orbit' ? <OrbitPreset /> : null}
@@ -99,6 +107,33 @@ function OrbitPreset() {
             maxDistance={20}
         />
     );
+}
+
+/**
+ * Lends the Space's key handler (outside the canvas) a zoom that moves the
+ * camera of the default controls: the orbit preset, or an app's own
+ * controls with `makeDefault`, within their distance limits.
+ */
+function KeyboardZoom({ zoomRef }: { zoomRef: { current: ZoomFn | null } }) {
+    const getState = useThree((state) => state.get);
+
+    useEffect(() => {
+        zoomRef.current = (delta) => {
+            const { camera, controls } = getState();
+            if (!isZoomableControls(controls)) {
+                return false;
+            }
+            zoomCamera(camera, controls, delta);
+
+            return true;
+        };
+
+        return () => {
+            zoomRef.current = null;
+        };
+    }, [getState, zoomRef]);
+
+    return null;
 }
 
 /** Tells the Space its canvas is drawing, so the poster can go. */

@@ -42,6 +42,7 @@ export { readDeviceFacts, type DeviceEnvironment } from './device.js';
 
 export {
     KEYBOARD_MAP,
+    ZOOM_STEP,
     keyboardAction,
     type KeyboardAction,
 } from './keyboard.js';

@@ -13,7 +13,7 @@ import {
     type ReactNode,
 } from 'react';
 import { readDeviceFacts } from './device.js';
-import { keyboardAction } from './keyboard.js';
+import { isTypingTarget, keyboardAction, ZOOM_STEP } from './keyboard.js';
 import { DevOverlay, type OverlayStats } from './overlay.js';
 import {
     defaultRendererPolicy,
@@ -28,8 +28,12 @@ import {
     type Tier,
     type TierSettings,
 } from './quality.js';
-import { SpaceScene, type ControlsPreset } from './scene.js';
-import { SelectionProvider, useSelection } from './selection.js';
+import { SpaceScene, type ControlsPreset, type ZoomFn } from './scene.js';
+import {
+    SelectionProvider,
+    useSelectableRegistry,
+    useSelection,
+} from './selection.js';
 import type { RendererStats } from './stats.js';
 
 // The one place a Forehall app mounts a 3D scene. It reads the device, asks
@@ -68,6 +72,8 @@ export type SpaceProps = {
     onReady?: () => void;
     /** Accessible name for the scene. */
     label?: string;
+    /** What screen readers call the focusable scene. Default `3D room`. */
+    roleDescription?: string;
     className?: string;
     style?: CSSProperties;
 };
@@ -166,10 +172,13 @@ function SpaceRoot({
     onDecision,
     onReady,
     label,
+    roleDescription = '3D room',
     className,
     style,
 }: SpaceProps) {
-    const { select } = useSelection();
+    const { selected, select } = useSelection();
+    const registry = useSelectableRegistry();
+    const zoomRef = useRef<ZoomFn | null>(null);
     const facts = useDeviceFacts(givenFacts);
     const [capable, setCapable] = useState<Tier | undefined>(undefined);
     const [failed, setFailed] = useState(false);
@@ -229,9 +238,54 @@ function SpaceRoot({
         }
     }, [decision]);
 
+    // The room's keys (room look v2, section 5). Tab is never handled, so
+    // focus moves on out of the room. Keys typed into form fields, and
+    // browser shortcuts (Ctrl, Cmd or Alt held), are left alone.
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-        if (keyboardAction(event.key) === 'clear-selection') {
-            select(null);
+        if (
+            event.defaultPrevented ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            isTypingTarget(event.target)
+        ) {
+            return;
+        }
+
+        const onRoom = event.target === event.currentTarget;
+
+        switch (keyboardAction(event.key)) {
+            case 'activate': {
+                // A button or link inside the Space handles its own Enter.
+                if (!onRoom) {
+                    return;
+                }
+                const id = selected ?? registry.first();
+                if (id !== null) {
+                    event.preventDefault();
+                    select(id);
+                }
+                return;
+            }
+            case 'clear-selection':
+                if (selected !== null) {
+                    select(null);
+                } else if (onRoom) {
+                    event.currentTarget.blur();
+                }
+                return;
+            case 'zoom-in':
+            case 'zoom-out':
+                if (
+                    zoomRef.current?.(
+                        event.key === '-' ? ZOOM_STEP : -ZOOM_STEP,
+                    )
+                ) {
+                    event.preventDefault();
+                }
+                return;
+            default:
+                return;
         }
     };
 
@@ -249,6 +303,7 @@ function SpaceRoot({
             data-forehall-space=""
             data-tier={decision?.tier ?? 'pending'}
             role="group"
+            aria-roledescription={roleDescription}
             aria-label={label}
             tabIndex={canvas ? 0 : undefined}
             onKeyDown={canvas ? onKeyDown : undefined}
@@ -274,6 +329,7 @@ function SpaceRoot({
                             onSlow={onSlow}
                             onStats={devOverlay ? onStats : undefined}
                             onReady={markReady}
+                            zoomRef={zoomRef}
                         >
                             {children}
                         </SpaceScene>
