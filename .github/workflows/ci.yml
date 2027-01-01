@@ -150,7 +150,7 @@ jobs:
         uses: pnpm/action-setup@v6
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'pnpm'
@@ -212,7 +212,7 @@ jobs:
       - name: Setup PHP
         id: php
         if: ${{ !cancelled() && steps.format.outcome != 'skipped' }}
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.release)) && '8.5' || '8.4' }}
           coverage: none
